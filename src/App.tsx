@@ -23,6 +23,7 @@ import CountdownsPage from './pages/CountdownsPage';
 import CountdownDetailPage from './pages/CountdownDetailPage';
 import CountdownFormPage from './pages/CountdownFormPage';
 import ToastHost from './components/Toast';
+import NotificationBridge from './components/NotificationBridge';
 
 function GlobalPaywall() {
   const { showPaywall, setShowPaywall, paywallReason } = useProCtx();
@@ -51,6 +52,7 @@ function AppContent() {
     <AppProvider key={userId} uid={userId}>
       <ProProvider>
         <BrowserRouter>
+          <NotificationBridge />
           <Routes>
             <Route path="/" element={<WelcomePage />} />
             <Route path="/auth" element={<AuthPage />} />

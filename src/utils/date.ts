@@ -2,8 +2,20 @@ export function generateId(): string {
   return crypto.randomUUID();
 }
 
+/** 本地时区的 YYYY-MM-DD（不要用 toISOString：东八区 0–8 点会退到前一天） */
+export function formatLocalDate(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export function today(): string {
-  return new Date().toISOString().slice(0, 10);
+  return formatLocalDate(new Date());
+}
+
+/** 给 YYYY-MM-DD 加减天数，返回本地日期字符串 */
+export function shiftDate(dateStr: string, days: number): string {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
 }
 
 export function formatDate(date: string): string {
@@ -44,11 +56,12 @@ export function getMonthName(month: number): string {
 
 export function daysBetween(from: string, to: string): string[] {
   const result: string[] = [];
-  const start = new Date(from + 'T00:00:00');
-  const end = new Date(to + 'T00:00:00');
+  // 按 UTC 解析纯日期，输出才不会受本地时区影响（东八区会整体差一天）
+  const start = new Date(from + 'T00:00:00Z');
+  const end = new Date(to + 'T00:00:00Z');
   while (start <= end) {
     result.push(start.toISOString().slice(0, 10));
-    start.setDate(start.getDate() + 1);
+    start.setUTCDate(start.getUTCDate() + 1);
   }
   return result;
 }

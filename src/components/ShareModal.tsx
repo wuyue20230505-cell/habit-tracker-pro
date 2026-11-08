@@ -28,11 +28,11 @@ export default function ShareModal({ open, onClose }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
-      <div className="bg-white/15 dark:bg-black/20 backdrop-blur-xl rounded-2xl p-6 mx-4 max-w-sm w-full shadow-xl max-h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-        <h2 className="text-lg font-bold text-white mb-3">📤 分享给好友</h2>
+    <div className="ht-overlay" onClick={onClose}>
+      <div className="ht-sheet !max-w-sm mx-4" onClick={(e) => e.stopPropagation()}>
+        <h2 className="text-lg font-bold text-[var(--text)] mb-3">📤 分享给好友</h2>
 
-        <p className="text-sm text-white/60 mb-3 text-center">长按下方文字复制，去微信粘贴发送</p>
+        <p className="text-sm text-[var(--muted)] mb-3 text-center">长按下方文字复制，去微信粘贴发送</p>
 
         {/* 一键复制按钮 */}
         <button
@@ -43,13 +43,13 @@ export default function ShareModal({ open, onClose }: Props) {
         </button>
 
         {/* 推广文案框 */}
-        <div className="border-2 border-white/20 rounded-xl p-4 mb-3 bg-white/5 select-all" onClick={handleCopy}>
-          <pre className="text-sm text-white/85 whitespace-pre-wrap font-sans leading-relaxed select-text pointer-events-auto">{SHARE_TEXT}</pre>
+        <div className="border border-[var(--border-2)] rounded-xl p-4 mb-3 bg-[var(--surface)] select-all" onClick={handleCopy}>
+          <pre className="text-sm text-[var(--text-2)] whitespace-pre-wrap font-sans leading-relaxed select-text pointer-events-auto">{SHARE_TEXT}</pre>
         </div>
 
         <button
           onClick={onClose}
-          className="w-full py-2.5 rounded-xl bg-white/10 text-white/60 hover:bg-white/20 transition-colors text-sm"
+          className="w-full py-2.5 rounded-xl bg-[var(--surface)] text-[var(--text-2)] hover:bg-[var(--surface-2)] transition-colors text-sm"
         >
           关闭
         </button>

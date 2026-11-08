@@ -118,7 +118,7 @@ export default function MusicPicker() {
   }, []);
 
   return (
-    <div className="bg-white/20 dark:bg-gray-800/80 backdrop-blur-sm rounded-2xl p-2.5">
+    <div className="ht-card p-2.5">
       <div className="flex items-center gap-1 justify-center flex-wrap">
         {/* 内置声音 */}
         {BUILTIN.map(o => (
@@ -126,7 +126,7 @@ export default function MusicPicker() {
             className={`flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl transition-all text-xs ${
               active === o.type && playing
                 ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 scale-105 shadow-sm'
-                : 'text-gray-400 hover:bg-white/15 dark:hover:bg-white/10'
+                : 'text-[var(--muted)] hover:bg-[var(--surface-2)]'
             }`}
             title={o.label}
           >
@@ -135,7 +135,7 @@ export default function MusicPicker() {
           </button>
         ))}
 
-        <span className="w-px h-6 bg-gray-200 dark:bg-gray-600 mx-0.5" />
+        <span className="w-px h-6 bg-[var(--border)] mx-0.5" />
 
         {/* 上传槽 */}
         {UPLOAD_SLOTS.map(s => (
@@ -147,7 +147,7 @@ export default function MusicPicker() {
                 ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 scale-105 shadow-sm'
                 : uploaded.has(s.id)
                   ? 'text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20'
-                  : 'text-gray-300 dark:text-gray-600 hover:bg-white/15 dark:hover:bg-white/10'
+                  : 'text-[var(--muted-2)] hover:bg-[var(--surface-2)]'
             }`}
             title={uploaded.has(s.id) ? `${s.label}（已就绪，右键/长按更换）` : `上传 ${s.label}`}
           >

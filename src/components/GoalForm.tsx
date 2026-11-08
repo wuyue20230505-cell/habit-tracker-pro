@@ -3,7 +3,9 @@
 import { useState, useEffect, useRef } from 'react';
 import EmojiPicker from './EmojiPicker';
 import { CATEGORY_COLORS } from '../utils/goals';
-import type { Goal, GoalCategory } from '../types';
+import { fileToIconDataUrl } from '../utils/imageIcon';
+import { showToast } from '../utils/toast';
+import type { Goal, GoalCategory, GoalMode } from '../types';
 
 export interface GoalFormData {
   name: string;
@@ -13,9 +15,31 @@ export interface GoalFormData {
   targetValue: number;
   unit: string;
   endDate?: string;
+  mode: GoalMode;
 }
 
-const CATEGORIES: GoalCategory[] = ['学习', '健康', '财务', '生活', '其他'];
+// 与小程序一致：分类跟着目标类型走
+const BUILD_CATEGORIES: GoalCategory[] = ['学习', '健康', '财务', '生活', '其他'];
+const QUIT_CATEGORIES: GoalCategory[] = ['烟酒', '饮食', '熬夜', '手机', '消费', '其他'];
+
+const MODE_OPTIONS: { key: GoalMode; title: string; sub: string; emoji: string }[] = [
+  { key: 'build', title: '养成好习惯', sub: '完成 N 次 / 本 / 小时', emoji: '🌱' },
+  { key: 'quit-quota', title: '限额戒除', sub: '一段时间内最多 N 次，可设 0 次', emoji: '🎯' },
+  { key: 'quit-streak', title: '连续戒除（已下线）', sub: '连续 N 天不碰', emoji: '🔥' },
+];
+
+function addMonthsLocal(dateStr: string, n: number): string {
+  const d = new Date(`${dateStr}T00:00:00`);
+  const day = d.getDate();
+  d.setMonth(d.getMonth() + n);
+  if (d.getDate() < day) d.setDate(0);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function todayLocal(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 interface Props {
   open: boolean;
@@ -29,10 +53,12 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
   const [emoji, setEmoji] = useState('📖');
   const [iconImage, setIconImage] = useState('');
   const [category, setCategory] = useState<GoalCategory>('学习');
+  const [mode, setMode] = useState<GoalMode>('build');
   const [targetValue, setTargetValue] = useState(10);
   const [unit, setUnit] = useState('');
   const [useEndDate, setUseEndDate] = useState(false);
   const [endDate, setEndDate] = useState('');
+  const [iconBusy, setIconBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -41,6 +67,7 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
       setName(initial.name);
       setEmoji(initial.emoji);
       setCategory(initial.category);
+      setMode(initial.mode ?? 'build');
       setTargetValue(initial.targetValue);
       setUnit(initial.unit);
       setIconImage(initial.iconImage || '');
@@ -51,6 +78,7 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
       setEmoji('📖');
       setIconImage('');
       setCategory('学习');
+      setMode('build');
       setTargetValue(10);
       setUnit('');
       setUseEndDate(false);
@@ -58,53 +86,114 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
     }
   }, [open, initial]);
 
-  // 清理 object URL
-  useEffect(() => {
-    return () => { if (iconImage && iconImage.startsWith('blob:')) URL.revokeObjectURL(iconImage); };
-  }, [iconImage]);
-
   if (!open) return null;
+
+  const isQuota = mode === 'quit-quota';
+  const isStreak = mode === 'quit-streak';
+  const isQuit = isQuota || isStreak;
+  const modeLocked = !!initial;
+  const categories = isQuit ? QUIT_CATEGORIES : BUILD_CATEGORIES;
+  const modeOptions = MODE_OPTIONS.filter((m) => m.key !== 'quit-streak' || initial?.mode === 'quit-streak');
+
+  const pickMode = (m: GoalMode) => {
+    if (modeLocked || m === mode) return;
+    setMode(m);
+    if (m === 'quit-streak') {
+      setUnit('天');
+      setTargetValue((v) => Math.max(1, v));
+      if (!QUIT_CATEGORIES.includes(category)) setCategory('其他');
+    } else if (m === 'quit-quota') {
+      setUnit('次');
+      setUseEndDate(true);
+      setEndDate((d) => d || addMonthsLocal(todayLocal(), 3));
+      if (!QUIT_CATEGORIES.includes(category)) setCategory('其他');
+    } else {
+      setTargetValue((v) => Math.max(1, v));
+      if (!BUILD_CATEGORIES.includes(category)) setCategory('其他');
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+    if (isQuota && !endDate) {
+      showToast('限额目标需要结束日期');
+      return;
+    }
     onSubmit({
       name: name.trim(),
       emoji,
       iconImage: iconImage || undefined,
       category,
-      targetValue: Math.max(1, targetValue),
-      unit: unit.trim(),
-      endDate: useEndDate && endDate ? endDate : undefined,
+      targetValue: Math.max(isQuota ? 0 : 1, targetValue),
+      unit: isStreak ? '天' : isQuota ? '次' : unit.trim(),
+      endDate: (isQuota || useEndDate) && endDate ? endDate : undefined,
+      mode,
     });
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.currentTarget.value = '';
     if (!file) return;
-    if (iconImage && iconImage.startsWith('blob:')) URL.revokeObjectURL(iconImage);
-    setIconImage(URL.createObjectURL(file));
+    setIconBusy(true);
+    try {
+      setIconImage(await fileToIconDataUrl(file));
+    } catch (err: any) {
+      showToast(err?.message || '图片处理失败');
+    } finally {
+      setIconBusy(false);
+    }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={onClose}>
+    <div className="ht-overlay" onClick={onClose}>
       <div
-        className="bg-white/15 dark:bg-black/20 backdrop-blur-xl rounded-t-2xl sm:rounded-2xl p-6 w-full sm:max-w-md max-h-[85vh] overflow-y-auto shadow-xl"
+        className="ht-sheet"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="text-xl font-bold text-white mb-6">{initial ? '编辑目标' : '新建目标'}</h2>
+        <h2 className="text-xl font-bold text-[var(--text)] mb-6">{initial ? '编辑目标' : '新建目标'}</h2>
         <form onSubmit={handleSubmit} className="space-y-5">
           {/* 名称 */}
           <div>
-            <label className="block text-sm font-medium text-gray-600 dark:text-gray-400 mb-2">名称</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">名称</label>
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="例如：读完10本书"
               maxLength={16}
-              className="w-full px-4 py-2.5 rounded-xl border dark:border-gray-600 bg-white/10 dark:bg-black/20 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full ht-input"
               autoFocus
             />
+          </div>
+
+          {/* 目标类型：创建后锁定，避免同一批 events 含义漂移 */}
+          <div>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">
+              目标类型 {modeLocked && <span className="text-[11px] font-normal text-[var(--muted)]">（创建后不可改）</span>}
+            </label>
+            <div className="space-y-2">
+              {modeOptions.map((m) => (
+                <button
+                  key={m.key}
+                  type="button"
+                  onClick={() => pickMode(m.key)}
+                  disabled={modeLocked && m.key !== mode}
+                  className={`w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-all ${
+                    mode === m.key
+                      ? 'bg-indigo-500/20 border-2 border-indigo-400/60'
+                      : 'bg-[var(--surface)] border-2 border-transparent'
+                  } ${modeLocked && m.key !== mode ? 'opacity-40' : ''}`}
+                >
+                  <span className="text-xl">{m.emoji}</span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm font-medium text-[var(--text)]">{m.title}</span>
+                    <span className="block text-[11px] text-[var(--muted)] mt-0.5">{m.sub}</span>
+                  </span>
+                  {mode === m.key && <span className="text-indigo-400 font-bold">✓</span>}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* 预设图标 */}
@@ -112,7 +201,7 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
 
           {/* 自选图标 */}
           <div>
-            <label className="block text-sm font-medium text-gray-600 dark:text-gray-400 mb-2">自选图标</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">自选图标</label>
             <div className="flex gap-3">
               <input
                 ref={fileRef}
@@ -124,16 +213,17 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 dark:bg-white/5 hover:bg-white/20 dark:hover:bg-white/15 text-sm"
+                disabled={iconBusy}
+                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--surface)] hover:bg-[var(--surface-2)] text-sm"
               >
                 <span>📷</span>
-                <span>选图片</span>
+                <span>{iconBusy ? '处理中…' : '选图片'}</span>
               </button>
               {iconImage && (
                 <button
                   type="button"
                   onClick={() => setIconImage('')}
-                  className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 dark:bg-white/5 hover:bg-white/20 dark:hover:bg-white/15 text-sm"
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--surface)] hover:bg-[var(--surface-2)] text-sm"
                 >
                   <img src={iconImage} className="w-5 h-5 rounded object-cover" alt="" />
                   <span>✕ 清除</span>
@@ -144,14 +234,14 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
 
           {/* 分类 */}
           <div>
-            <label className="block text-sm font-medium text-gray-600 dark:text-gray-400 mb-2">分类</label>
-            <div className="flex gap-2">
-              {CATEGORIES.map((c) => (
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">分类</label>
+            <div className="flex flex-wrap gap-2">
+              {categories.map((c) => (
                 <button
                   key={c}
                   type="button"
                   onClick={() => setCategory(c)}
-                  className="flex-1 text-center py-2 rounded-xl text-sm font-medium transition-all"
+                  className="flex-1 min-w-[4.5rem] text-center py-2 rounded-xl text-sm font-medium transition-all"
                   style={category === c ? { background: CATEGORY_COLORS[c], color: '#fff' } : {}}
                 >
                   {c}
@@ -162,75 +252,87 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
 
           {/* 目标值 */}
           <div>
-            <label className="block text-sm font-medium text-gray-600 dark:text-gray-400 mb-2">目标值</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">
+              {isQuota ? '周期内最多几次' : isStreak ? '连续多少天' : '目标值'}
+            </label>
             <div className="flex items-center gap-3">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setTargetValue(Math.max(1, targetValue - 1))}
-                  className="w-8 h-8 rounded-lg bg-white/10 dark:bg-white/5 hover:bg-white/20 dark:hover:bg-white/15"
+                  onClick={() => setTargetValue(Math.max(isQuota ? 0 : 1, targetValue - 1))}
+                  className="w-8 h-8 rounded-lg bg-[var(--surface)] hover:bg-[var(--surface-2)]"
                 >
                   -
                 </button>
                 <input
                   type="number"
                   value={targetValue}
-                  onChange={(e) => setTargetValue(Math.max(1, Math.min(9999, Number(e.target.value) || 1)))}
-                  className="w-20 text-center py-1.5 rounded-lg border dark:border-gray-600 bg-white/10 dark:bg-black/20 text-sm appearance-none"
-                  min={1}
+                  onChange={(e) => setTargetValue(Math.max(isQuota ? 0 : 1, Math.min(9999, Number(e.target.value) || 0)))}
+                  className="ht-input !w-20 !text-center !py-1.5"
+                  min={isQuota ? 0 : 1}
                 />
                 <button
                   type="button"
                   onClick={() => setTargetValue(targetValue + 1)}
-                  className="w-8 h-8 rounded-lg bg-white/10 dark:bg-white/5 hover:bg-white/20 dark:hover:bg-white/15"
+                  className="w-8 h-8 rounded-lg bg-[var(--surface)] hover:bg-[var(--surface-2)]"
                 >
                   +
                 </button>
+                <span className="text-xs text-[var(--muted)]">{isStreak ? '天' : isQuota ? '次' : unit.trim()}</span>
               </div>
             </div>
+            {isQuota && <p className="text-[11px] text-[var(--muted)] mt-1.5">设为 0 表示一次都不允许；到期后按已用次数结算。</p>}
           </div>
 
-          {/* 单位 */}
-          <div>
-            <label className="block text-sm font-medium text-gray-600 dark:text-gray-400 mb-2">单位</label>
-            <input
-              value={unit}
-              onChange={(e) => setUnit(e.target.value)}
-              placeholder="本 / 元 / 小时 / 天"
-              maxLength={4}
-              className="w-full px-4 py-2.5 rounded-xl border dark:border-gray-600 bg-white/10 dark:bg-black/20 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            />
-          </div>
+          {/* 单位：戒除型的单位由模式决定 */}
+          {!isQuit && (
+            <div>
+              <label className="block text-sm font-medium text-[var(--text-2)] mb-2">单位</label>
+              <input
+                value={unit}
+                onChange={(e) => setUnit(e.target.value)}
+                placeholder="本 / 元 / 小时 / 天"
+                maxLength={4}
+                className="w-full ht-input"
+              />
+            </div>
+          )}
 
           {/* 截止日期开关 */}
-          <div className="bg-white/10 dark:bg-white/5 rounded-xl p-4">
+          <div className="bg-[var(--surface)] rounded-xl p-4">
             <div className="flex items-center gap-3">
               <div className="flex-1">
-                <span className="text-sm font-medium text-gray-700 dark:text-gray-300">设置截止日期</span>
-                <p className="text-xs text-gray-400 mt-0.5">{useEndDate && endDate ? endDate : '可选'}</p>
+                <span className="text-sm font-medium text-[var(--text)]">
+                  {isQuota ? '周期结束日期（必填）' : '设置截止日期'}
+                </span>
+                <p className="text-xs text-[var(--muted)] mt-0.5">
+                  {useEndDate && endDate ? endDate : isQuota ? '限额目标必须有终点' : '可选'}
+                </p>
               </div>
               <button
                 type="button"
-                onClick={() => setUseEndDate(!useEndDate)}
+                onClick={() => !isQuota && setUseEndDate(!useEndDate)}
+                disabled={isQuota}
                 className={`relative w-12 h-7 rounded-full shrink-0 transition-colors ${
-                  useEndDate ? 'bg-indigo-500' : 'bg-gray-300 dark:bg-gray-600'
-                }`}
+                  useEndDate || isQuota ? 'bg-indigo-500' : 'bg-gray-300 dark:bg-gray-600'
+                } ${isQuota ? 'opacity-70' : ''}`}
               >
                 <span
-                  className={`absolute top-0.5 w-6 h-6 rounded-full bg-white/10 shadow transition-all ${
-                    useEndDate ? 'left-5' : 'left-0.5'
+                  className={`absolute top-0.5 w-6 h-6 rounded-full bg-white shadow transition-all ${
+                    useEndDate || isQuota ? 'left-5' : 'left-0.5'
                   }`}
                 />
               </button>
             </div>
 
-            {useEndDate && (
+            {(useEndDate || isQuota) && (
               <div className="mt-3">
                 <input
                   type="date"
                   value={endDate}
+                  min={todayLocal()}
                   onChange={(e) => setEndDate(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border dark:border-gray-600 bg-white/10 dark:bg-black/20 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500 [color-scheme:dark]"
+                  className="w-full ht-input"
                 />
               </div>
             )}
@@ -241,13 +343,13 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 px-4 py-2.5 rounded-xl bg-white/10 dark:bg-white/5 hover:bg-white/20 dark:hover:bg-white/15 transition-colors"
+              className="flex-1 px-4 py-2.5 rounded-xl bg-[var(--surface)] hover:bg-[var(--surface-2)] transition-colors"
             >
               取消
             </button>
             <button
               type="submit"
-              className="flex-1 px-4 py-2.5 rounded-xl bg-indigo-500 text-white font-medium hover:bg-indigo-600 transition-colors"
+              className="flex-1 px-4 py-2.5 rounded-xl bg-indigo-500 text-[var(--text)] font-medium hover:bg-indigo-600 transition-colors"
             >
               {initial ? '保存' : '创建'}
             </button>

@@ -24,20 +24,20 @@ export default function YearlyChart({ checkins, habitId, year, onYearChange }: P
   }, [checkins, habitId, year]);
 
   return (
-    <div className="bg-white/15 dark:bg-black/20 backdrop-blur-md rounded-2xl p-4">
+    <div className="ht-card p-4">
       <div className="flex items-center justify-between mb-3">
-        <h3 className="font-semibold text-gray-700 dark:text-gray-300">年度打卡</h3>
+        <h3 className="font-semibold text-[var(--text)]">年度打卡</h3>
         <div className="flex items-center gap-2">
           <button
             onClick={() => onYearChange(year - 1)}
-            className="text-sm px-2 py-1 rounded-lg hover:bg-white/15 dark:hover:bg-white/10"
+            className="text-sm px-2 py-1 rounded-lg hover:bg-[var(--surface)]"
           >
             ←
           </button>
           <span className="text-sm font-medium">{year}</span>
           <button
             onClick={() => onYearChange(year + 1)}
-            className="text-sm px-2 py-1 rounded-lg hover:bg-white/15 dark:hover:bg-white/10"
+            className="text-sm px-2 py-1 rounded-lg hover:bg-[var(--surface)]"
           >
             →
           </button>

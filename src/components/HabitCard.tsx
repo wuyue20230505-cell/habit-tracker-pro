@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { useStreak } from '../hooks/useStreak';
+import { shiftDate, today } from '../utils/date';
 import type { Habit } from '../types';
 
 interface Props {
@@ -10,13 +11,15 @@ interface Props {
 }
 
 export default function HabitCard({ habit, selectedDate }: Props) {
-  const { addCheckin, getCheckinCount, isCheckedIn, startPomodoro, state } = useApp();
+  const { addCheckin, removeCheckin, getCheckinCount, isCheckedIn, startPomodoro, state } = useApp();
   const navigate = useNavigate();
   const [conflict, setConflict] = useState(false);
   const date = selectedDate;
   const checked = isCheckedIn(habit.id, date);
   const count = getCheckinCount(habit.id, date);
   const goal = habit.dailyGoal ?? 1;
+  const todayDone = count >= goal;
+  const isFuture = date > today();
   // 本习惯进行中的番茄钟 → 卡片下显示与专注页一致的进度条
   const activePomo = state.activePomodoro?.habitId === habit.id ? state.activePomodoro : null;
   const [now, setNow] = useState(Date.now());
@@ -40,7 +43,7 @@ export default function HabitCard({ habit, selectedDate }: Props) {
   const { current } = useStreak(
     state.checkins,
     habit.id,
-    checked ? date : new Date(new Date(date).setDate(new Date(date).getDate() - 1)).toISOString().slice(0, 10),
+    checked ? date : shiftDate(date, -1),
     habit
   );
 
@@ -57,8 +60,8 @@ export default function HabitCard({ habit, selectedDate }: Props) {
       monday.setDate(dt.getDate() - (day === 0 ? 6 : day - 1));
       const sunday = new Date(monday);
       sunday.setDate(monday.getDate() + 6);
-      const mondayStr = monday.toISOString().slice(0, 10);
-      const sundayStr = sunday.toISOString().slice(0, 10);
+      const mondayStr = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+      const sundayStr = `${sunday.getFullYear()}-${String(sunday.getMonth() + 1).padStart(2, '0')}-${String(sunday.getDate()).padStart(2, '0')}`;
       const days = new Set(
         checkins.filter(c => c.date >= mondayStr && c.date <= sundayStr).map(c => c.date)
       );
@@ -77,6 +80,7 @@ export default function HabitCard({ habit, selectedDate }: Props) {
   }, [state.checkins, habit.id, habit.frequency, date]);
 
   const handleCheckin = () => {
+    if (isFuture) return;
     // 该习惯已有进行中的番茄钟 → 重新进入专注页（不新建、不打卡）
     if (habit.usePomodoro && state.activePomodoro?.habitId === habit.id) {
       navigate('/pomodoro-timer');
@@ -97,78 +101,95 @@ export default function HabitCard({ habit, selectedDate }: Props) {
       return;
     }
     addCheckin(habit.id, date);
+    try { navigator.vibrate(15); } catch {}
   };
+
+  const handleUndo = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (isFuture || count <= 0) return;
+    removeCheckin(habit.id, date);
+  };
+
+  const per = habit.amountPerCheckin ?? 1;
+  const qtyLabel = habit.unit ? `${count * per}/${goal * per}${habit.unit}` : `${count}/${goal}`;
 
   return (
     <div
-      className={`rounded-3xl p-4 transition-all duration-200 ${
-        checked
-          ? 'bg-indigo-50/80 dark:bg-indigo-900/20 border-2 border-indigo-200/60 dark:border-indigo-700/40 shadow-md shadow-indigo-100/50'
-          : 'bg-white/20 dark:bg-gray-800/80 backdrop-blur-sm border-2 border-gray-100 dark:border-gray-700/50 shadow-sm hover:shadow-md'
+      onClick={handleCheckin}
+      className={`p-4 rounded-2xl transition-all active:scale-[0.99] ${
+        todayDone ? 'shadow-sm' : ''
       }`}
+      style={{
+        background: todayDone ? 'var(--full-bg)' : checked ? 'var(--accent-soft)' : 'var(--card)',
+        border: `1px solid ${todayDone ? 'var(--full-border)' : checked ? 'var(--accent-border)' : 'var(--border)'}`,
+        boxShadow: '0 2px 8px rgba(180,150,90,.06)',
+        opacity: isFuture ? 0.55 : 1,
+      }}
     >
-      <div className="flex items-center gap-4">
-        <button
-          onClick={handleCheckin}
-          className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center text-xl sm:text-2xl transition-all active:scale-90 shrink-0 ${
-            checked
-              ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/30'
-              : 'bg-white/10 dark:bg-white/5 hover:bg-white/20 dark:hover:bg-white/15'
-          }`}
+      <div className="flex items-center gap-3">
+        <div
+          className="w-12 h-12 rounded-xl flex items-center justify-center text-xl shrink-0 overflow-hidden"
+          style={{
+            background: todayDone ? '#8b5cf6' : 'var(--surface-2)',
+            color: todayDone ? '#fff' : 'inherit',
+          }}
         >
-          {checked ? '✓' : habit.emoji}
-        </button>
-
-        <div className="flex-1 min-w-0">
-          <h3 className="font-semibold text-gray-800 dark:text-gray-200 truncate text-sm sm:text-base">{habit.name}</h3>
-          <div className="flex items-center gap-1.5 text-xs sm:text-sm text-gray-400 dark:text-gray-500 mt-0.5 flex-wrap">
-            <span>🔥 {current} 天</span>
-            {/* 每日打卡进度，始终显示 */}
-            <span className={`text-xs px-1.5 py-0.5 rounded-full ${
-              count >= goal ? 'bg-indigo-500/20 dark:bg-indigo-500/20 text-indigo-500' : 'bg-white/10 dark:bg-white/5'
-            }`}>
-              {Math.min(count, goal)}/{goal}
-            </span>
-            {/* 周/月周期进度（已完成多少天） */}
-            {periodProgress && (
-              <span className={`text-xs px-1.5 py-0.5 rounded-full ${
-                periodProgress.current >= periodProgress.total ? 'bg-indigo-500/20 dark:bg-indigo-500/20 text-indigo-500' : 'bg-white/10 dark:bg-white/5'
-              }`}>
-                {periodProgress.current}/{periodProgress.total}{periodProgress.label}
-              </span>
-            )}
-            {habit.usePomodoro && (
-              <span className={`text-xs px-2 py-0.5 rounded-full ${
-                count >= goal ? 'bg-indigo-500/20 dark:bg-indigo-500/20 text-indigo-500' : 'bg-orange-100 dark:bg-orange-900/30 text-orange-500'
-              }`}>
-                🍅{count > 0 ? `${Math.min(count, goal)}/${goal}` : ` ${habit.pomodoroMinutes || 25}分钟`}
-              </span>
-            )}
-          </div>
+          {todayDone ? (
+            '✓'
+          ) : habit.iconImage ? (
+            <img src={habit.iconImage} alt="" className="w-full h-full object-cover" />
+          ) : (
+            habit.emoji
+          )}
         </div>
 
+        <div className="flex-1 min-w-0">
+          <h3 className="font-semibold text-sm truncate" style={{ color: 'var(--text)' }}>{habit.name}</h3>
+          <p className="text-[11px] mt-0.5 truncate" style={{ color: 'var(--muted)' }}>
+            {periodProgress
+              ? `${periodProgress.current}/${periodProgress.total}${periodProgress.label}`
+              : `连续 ${current} 天`}
+            {habit.usePomodoro
+              ? ` · 🍅${todayDone ? ` ${qtyLabel}` : ` ${habit.pomodoroMinutes || 25}分钟`}`
+              : ` · ${qtyLabel}`}
+            {habit.reminder?.enabled ? ` · ⏰${habit.reminder.time}` : ''}
+          </p>
+        </div>
+
+        <div className="flex flex-col items-end gap-1 shrink-0">
+          {!isFuture && count > 0 && (
+            <button
+              onClick={handleUndo}
+              className="text-[10px] px-2 py-0.5 rounded-md"
+              style={{ background: 'var(--surface-2)', color: 'var(--muted)' }}
+            >
+              撤销
+            </button>
+          )}
+          {todayDone && <span className="text-xl leading-none" style={{ color: '#8b5cf6' }}>✓</span>}
+        </div>
       </div>
 
       {/* 进行中的番茄钟进度条：剩余时间与专注页计时一致 */}
       {activePomo && (
         <div className="mt-3">
-          <div className="flex items-center justify-between text-xs mb-1">
-            <span className={activePomo.isBreak ? 'text-emerald-500' : 'text-indigo-500'}>
+          <div className="flex items-center justify-between text-[11px] mb-1">
+            <span style={{ color: activePomo.isBreak ? '#10b981' : '#6366f1' }}>
               {activePomo.isBreak ? '☕ 休息中' : '🍅 专注中'}
             </span>
-            <span className="text-gray-500 tabular-nums">{fmtTime(pomoRemaining)}</span>
+            <span className="tabular-nums" style={{ color: 'var(--muted)' }}>{fmtTime(pomoRemaining)}</span>
           </div>
-          <div className="h-1.5 rounded-full bg-white/10 dark:bg-white/5 overflow-hidden">
+          <div className="h-1.5 rounded-full overflow-hidden" style={{ background: activePomo.isBreak ? 'var(--break-grad-2)' : 'var(--work-grad-2)' }}>
             <div
-              className={`h-full rounded-full transition-all duration-1000 ease-linear ${activePomo.isBreak ? 'bg-emerald-400' : 'bg-indigo-400'}`}
-              style={{ width: `${pomoPct}%` }}
+              className="h-full rounded-full transition-all duration-1000 ease-linear"
+              style={{ width: `${pomoPct}%`, background: activePomo.isBreak ? '#10b981' : '#6366f1' }}
             />
           </div>
         </div>
       )}
 
       {conflict && (
-        <div className="mt-3 bg-white/20 dark:bg-black/25 border border-amber-200 dark:border-amber-800 rounded-xl p-3 text-sm text-amber-600 dark:text-amber-400 text-center animate-pulse">
+        <div className="mt-3 rounded-xl p-3 text-xs text-center animate-pulse" style={{ background: 'rgba(245,158,11,.12)', color: '#b45309', border: '1px solid rgba(245,158,11,.3)' }}>
           ⚠️ 上一个打卡还未完成，请等番茄钟结束后再开始新的
         </div>
       )}

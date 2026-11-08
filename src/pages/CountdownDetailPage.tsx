@@ -17,11 +17,10 @@ export default function CountdownDetailPage() {
 
   if (!cd) {
     return (
-      <div className="min-h-dvh relative">
-        <div className="fixed inset-0 bg-cover bg-center bg-no-repeat" style={{ backgroundImage: "url('/bg-leaderboard.jpg')" }} />
-        <div className="relative flex flex-col items-center justify-center min-h-dvh gap-4">
+      <div className="ht-page">
+        <div className="flex flex-col items-center justify-center min-h-dvh gap-4">
           <span className="text-5xl">🔍</span>
-          <p className="text-gray-500">事件不存在</p>
+          <p className="text-[var(--muted)]">事件不存在</p>
           <button onClick={() => navigate(-1)} className="px-4 py-2 rounded-xl bg-indigo-500 text-white">返回</button>
         </div>
       </div>
@@ -55,16 +54,10 @@ export default function CountdownDetailPage() {
   }
 
   return (
-    <div className="min-h-dvh relative">
-      <div
-        className="fixed inset-0 bg-cover bg-center bg-no-repeat"
-        style={{ backgroundImage: "url('/bg-leaderboard.jpg')", filter: 'saturate(1.08) brightness(1.04) contrast(1.05)' }}
-      />
-      <div className="fixed inset-0 bg-black/5 dark:bg-black/20" />
-
-      <div className="relative max-w-lg mx-auto px-4 pt-4 sm:pt-6 pb-24">
+    <div className="ht-page">
+      <div className="ht-wrap">
         {/* 返回 */}
-        <button onClick={() => navigate(-1)} className="text-gray-600 dark:text-gray-300 text-sm mb-4 hover:underline">← 返回</button>
+        <button onClick={() => navigate(-1)} className="text-[var(--text-2)] text-sm mb-4 hover:underline">← 返回</button>
 
         {/* Hero 区 */}
         <div
@@ -83,12 +76,12 @@ export default function CountdownDetailPage() {
 
         {/* 信息卡片 */}
         <div
-          className="bg-white/15 dark:bg-black/20 backdrop-blur-md rounded-2xl p-4 mb-5 space-y-3"
+          className="ht-card p-4 mb-5 space-y-3"
           style={cd.borderColor ? { borderColor: cd.borderColor, borderWidth: '3px' } : {}}
         >
           <div className="flex justify-between text-sm">
-            <span className="text-gray-500">目标日期</span>
-            <span className="text-gray-800 dark:text-gray-200">
+            <span className="text-[var(--muted)]">目标日期</span>
+            <span className="text-[var(--text)]">
               {cd.calendarType === 'lunar' && lunarText
                 ? `${formatCountdownDate(displayDate)}（公历）`
                 : formatCountdownDate(displayDate)}
@@ -96,44 +89,44 @@ export default function CountdownDetailPage() {
           </div>
           {cd.calendarType === 'lunar' && lunarText && (
             <div className="flex justify-between text-sm">
-              <span className="text-gray-500">农历日期</span>
-              <span className="text-gray-800 dark:text-gray-200">{lunarText}</span>
+              <span className="text-[var(--muted)]">农历日期</span>
+              <span className="text-[var(--text)]">{lunarText}</span>
             </div>
           )}
           <div className="flex justify-between text-sm">
-            <span className="text-gray-500">日历类型</span>
-            <span className="text-gray-800 dark:text-gray-200">{cd.calendarType === 'lunar' ? '农历' : '公历'}</span>
+            <span className="text-[var(--muted)]">日历类型</span>
+            <span className="text-[var(--text)]">{cd.calendarType === 'lunar' ? '农历' : '公历'}</span>
           </div>
           <div className="flex justify-between text-sm">
-            <span className="text-gray-500">重复</span>
-            <span className="text-gray-800 dark:text-gray-200">{formatRepeat(cd.repeat)}</span>
+            <span className="text-[var(--muted)]">重复</span>
+            <span className="text-[var(--text)]">{formatRepeat(cd.repeat)}</span>
           </div>
           {skipActive && (
             <div className="flex justify-between text-sm">
-              <span className="text-gray-500">跳过休息日</span>
-              <span className="text-gray-800 dark:text-gray-200">
+              <span className="text-[var(--muted)]">跳过休息日</span>
+              <span className="text-[var(--text)]">
                 {[cd.skipHolidays && '法定节假日', cd.skipWeekends && '周末'].filter(Boolean).join('、')}
               </span>
             </div>
           )}
           {cd.note && (
             <div className="flex justify-between text-sm">
-              <span className="text-gray-500">备注</span>
-              <span className="text-gray-800 dark:text-gray-200">{cd.note}</span>
+              <span className="text-[var(--muted)]">备注</span>
+              <span className="text-[var(--text)]">{cd.note}</span>
             </div>
           )}
           <div className="flex justify-between text-sm">
-            <span className="text-gray-500">创建于</span>
-            <span className="text-gray-800 dark:text-gray-200">{formatDate(cd.createdAt.slice(0, 10))}</span>
+            <span className="text-[var(--muted)]">创建于</span>
+            <span className="text-[var(--text)]">{formatDate(cd.createdAt.slice(0, 10))}</span>
           </div>
           {cd.pinned && (
             <div className="flex justify-between text-sm">
-              <span className="text-gray-500">📌 已置顶</span>
+              <span className="text-[var(--muted)]">📌 已置顶</span>
             </div>
           )}
           {cd.remindEnabled && (
             <div className="flex justify-between text-sm">
-              <span className="text-gray-500">⏰ 已开启提醒</span>
+              <span className="text-[var(--muted)]">⏰ 已开启提醒</span>
             </div>
           )}
         </div>
@@ -148,7 +141,7 @@ export default function CountdownDetailPage() {
           </button>
           <button
             onClick={() => setShowDelete(true)}
-            className="flex-1 py-2.5 rounded-xl bg-white/10 dark:bg-white/5 text-red-400 hover:bg-white/20 transition-colors"
+            className="flex-1 py-2.5 rounded-xl bg-[var(--surface)] text-red-400 hover:bg-[var(--surface-2)] transition-colors"
           >
             删除
           </button>

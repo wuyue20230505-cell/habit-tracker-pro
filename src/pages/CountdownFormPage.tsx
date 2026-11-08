@@ -5,6 +5,12 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { showToast } from '../utils/toast';
+import {
+  getExactAlarmSetting,
+  isNativeApp,
+  openExactAlarmSettings,
+  requestNotificationPermission,
+} from '../utils/notifications';
 import { CARD_COLORS, BORDER_COLORS } from '../utils/countdown';
 import { lunarToSolar, solarToLunar, formatLunarDate, getLunarMonthName, getLunarDayName } from '../utils/lunar';
 import LunarCalendarPicker from '../components/LunarCalendarPicker';
@@ -303,19 +309,12 @@ export default function CountdownFormPage() {
     : '';
 
   return (
-    <div className="min-h-dvh relative">
-      {/* 背景 */}
-      <div
-        className="fixed inset-0 bg-cover bg-center bg-no-repeat"
-        style={{ backgroundImage: "url('/bg-leaderboard.jpg')", filter: 'saturate(1.08) brightness(1.04) contrast(1.05)' }}
-      />
-      <div className="fixed inset-0 bg-black/5 dark:bg-black/20" />
-
-      <div className="relative max-w-lg mx-auto px-4 pt-4 pb-24">
+    <div className="ht-page">
+      <div className="ht-wrap">
         {/* 导航栏 */}
         <div className="flex items-center justify-between mb-4">
-          <button onClick={() => navigate(-1)} className="text-white/80 hover:text-white text-sm">← 返回</button>
-          <h1 className="text-lg font-bold text-white">{existing ? '编辑倒数日' : '新建倒数日'}</h1>
+          <button onClick={() => navigate(-1)} className="text-[var(--text-2)] hover:text-[var(--text)] text-sm">← 返回</button>
+          <h1 className="text-lg font-bold text-[var(--text)]">{existing ? '编辑倒数日' : '新建倒数日'}</h1>
           <div className="w-12" />
         </div>
 
@@ -329,14 +328,14 @@ export default function CountdownFormPage() {
 
         {/* 背景图片 */}
         <div className="mb-4">
-          <label className="block text-sm font-medium text-white/70 mb-2">背景图片</label>
+          <label className="block text-sm font-medium text-[var(--text-2)] mb-2">背景图片</label>
           <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
           {image ? (
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 backdrop-blur hover:bg-white/20 text-sm text-white"
+                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--surface)] hover:bg-[var(--surface-2)] text-sm text-[var(--text)]"
               >
                 <img src={image} className="w-8 h-8 rounded-lg object-cover" alt="" />
                 点击更换
@@ -353,7 +352,7 @@ export default function CountdownFormPage() {
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="flex items-center gap-2 px-4 py-3 rounded-xl bg-white/10 backdrop-blur hover:bg-white/20 text-sm text-white/80 w-full justify-center"
+              className="flex items-center gap-2 px-4 py-3 rounded-xl bg-[var(--surface)] hover:bg-[var(--surface-2)] text-sm text-[var(--text-2)] w-full justify-center"
             >
               <span>📷</span>
               <span>点击上传背景图</span>
@@ -363,19 +362,19 @@ export default function CountdownFormPage() {
 
         {/* 事件名称 */}
         <div className="mb-4">
-          <label className="block text-sm font-medium text-white/70 mb-2">事件名称</label>
+          <label className="block text-sm font-medium text-[var(--text-2)] mb-2">事件名称</label>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="例如：恋爱纪念日"
             maxLength={16}
-            className="w-full px-4 py-2.5 rounded-xl border border-white/10 bg-white/10 backdrop-blur text-white text-sm placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="ht-input"
           />
         </div>
 
         {/* 重复类型 */}
         <div className="mb-4">
-          <label className="block text-sm font-medium text-white/70 mb-2">重复</label>
+          <label className="block text-sm font-medium text-[var(--text-2)] mb-2">重复</label>
           <div className="flex gap-2">
             {REPEATS.map((r) => (
               <button
@@ -385,7 +384,7 @@ export default function CountdownFormPage() {
                 className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
                   repeat === r.key
                     ? 'bg-indigo-500 text-white'
-                    : 'bg-white/10 backdrop-blur text-white/70 hover:bg-white/20'
+                    : 'bg-[var(--surface)] text-[var(--text-2)] hover:bg-[var(--surface-2)]'
                 }`}
               >
                 {r.label}
@@ -397,7 +396,7 @@ export default function CountdownFormPage() {
         {/* 日历类型（每周不显示农历） */}
         {repeat !== 'weekly' && (
           <div className="mb-4">
-            <label className="block text-sm font-medium text-white/70 mb-2">日历类型</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">日历类型</label>
             <div className="flex gap-2">
               {(['solar', 'lunar'] as CalendarType[]).map((t) => (
                 <button
@@ -407,7 +406,7 @@ export default function CountdownFormPage() {
                   className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
                     calendarType === t
                       ? 'bg-indigo-500 text-white'
-                      : 'bg-white/10 backdrop-blur text-white/70 hover:bg-white/20'
+                      : 'bg-[var(--surface)] text-[var(--text-2)] hover:bg-[var(--surface-2)]'
                   }`}
                 >
                   {t === 'solar' ? '公历' : '农历'}
@@ -422,7 +421,7 @@ export default function CountdownFormPage() {
         {/* 不重复 + 公历：弹出公历日历框选择（与目标截止日期一致） */}
         {repeat === 'none' && calendarType === 'solar' && (
           <div className="mb-4">
-            <label className="block text-sm font-medium text-white/70 mb-2">公历日期</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">公历日期</label>
             <input
               type="date"
               value={computedSolar}
@@ -435,7 +434,7 @@ export default function CountdownFormPage() {
                 const [y, m, d] = v.split('-');
                 setSolarYear(y); setSolarMonth(m); setSolarDay(d);
               }}
-              className="w-full px-4 py-2.5 rounded-xl border border-white/10 bg-white/10 backdrop-blur text-white text-sm placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-indigo-500 [color-scheme:dark]"
+              className="ht-input "
             />
           </div>
         )}
@@ -443,89 +442,89 @@ export default function CountdownFormPage() {
         {/* 不重复 + 农历：弹出农历日历框选择 */}
         {repeat === 'none' && calendarType === 'lunar' && (
           <div className="mb-4">
-            <label className="block text-sm font-medium text-white/70 mb-2">农历日期</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">农历日期</label>
             <button
               type="button"
               onClick={() => setLunarPickerOpen(true)}
-              className="w-full flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/10 bg-white/10 backdrop-blur text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-left"
+              className="ht-input flex items-center gap-2 text-left"
             >
               <span>📅</span>
-              <span className={lunarDisplay ? '' : 'text-white/30'}>
+              <span className={lunarDisplay ? '' : 'text-[var(--muted-2)]'}>
                 {lunarDisplay || '点击选择农历日期'}
               </span>
             </button>
-            {computedSolar && <p className="text-white/50 text-xs mt-1">对应公历：{computedSolar}</p>}
+            {computedSolar && <p className="text-[var(--muted)] text-xs mt-1">对应公历：{computedSolar}</p>}
           </div>
         )}
 
         {/* 每年 + 公历：弹框选择月日 */}
         {repeat === 'yearly' && calendarType === 'solar' && (
           <div className="mb-4">
-            <label className="block text-sm font-medium text-white/70 mb-2">每年几月几日</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">每年几月几日</label>
             <button
               type="button"
               onClick={() => setPicker('ys')}
-              className="w-full flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/10 bg-white/10 backdrop-blur text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-left"
+              className="ht-input flex items-center gap-2 text-left"
             >
               <span>📅</span>
               <span>{yearlyMonth}月{yearlyDay}日</span>
             </button>
-            {computedSolar && <p className="text-white/50 text-xs mt-1">下次日期：{computedSolar}</p>}
+            {computedSolar && <p className="text-[var(--muted)] text-xs mt-1">下次日期：{computedSolar}</p>}
           </div>
         )}
 
         {/* 每年 + 农历：弹框选择农历月日 */}
         {repeat === 'yearly' && calendarType === 'lunar' && (
           <div className="mb-4">
-            <label className="block text-sm font-medium text-white/70 mb-2">每年农历几月几日</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">每年农历几月几日</label>
             <button
               type="button"
               onClick={() => setPicker('yl')}
-              className="w-full flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/10 bg-white/10 backdrop-blur text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-left"
+              className="ht-input flex items-center gap-2 text-left"
             >
               <span>📅</span>
               <span>{getLunarMonthName(yearlyLMonth, false)}{getLunarDayName(yearlyLDay)}</span>
             </button>
-            {computedSolar && <p className="text-white/50 text-xs mt-1">下次公历日期：{computedSolar}</p>}
+            {computedSolar && <p className="text-[var(--muted)] text-xs mt-1">下次公历日期：{computedSolar}</p>}
           </div>
         )}
 
         {/* 每月 + 公历：弹框选择几号 */}
         {repeat === 'monthly' && calendarType === 'solar' && (
           <div className="mb-4">
-            <label className="block text-sm font-medium text-white/70 mb-2">每月几号</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">每月几号</label>
             <button
               type="button"
               onClick={() => setPicker('ms')}
-              className="w-full flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/10 bg-white/10 backdrop-blur text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-left"
+              className="ht-input flex items-center gap-2 text-left"
             >
               <span>📅</span>
               <span>{monthlyDay}日</span>
             </button>
-            {computedSolar && <p className="text-white/50 text-xs mt-1">下次日期：{computedSolar}</p>}
+            {computedSolar && <p className="text-[var(--muted)] text-xs mt-1">下次日期：{computedSolar}</p>}
           </div>
         )}
 
         {/* 每月 + 农历：弹框选择农历几日 */}
         {repeat === 'monthly' && calendarType === 'lunar' && (
           <div className="mb-4">
-            <label className="block text-sm font-medium text-white/70 mb-2">每月农历几日</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">每月农历几日</label>
             <button
               type="button"
               onClick={() => setPicker('ml')}
-              className="w-full flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/10 bg-white/10 backdrop-blur text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-left"
+              className="ht-input flex items-center gap-2 text-left"
             >
               <span>📅</span>
               <span>{getLunarDayName(monthlyLDay)}</span>
             </button>
-            {computedSolar && <p className="text-white/50 text-xs mt-1">下次公历日期：{computedSolar}</p>}
+            {computedSolar && <p className="text-[var(--muted)] text-xs mt-1">下次公历日期：{computedSolar}</p>}
           </div>
         )}
 
         {/* 每周：星期几 */}
         {repeat === 'weekly' && (
           <div className="mb-4">
-            <label className="block text-sm font-medium text-white/70 mb-2">每周几</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">每周几</label>
             <div className="flex gap-1">
               {WEEKDAYS.map((name, i) => (
                 <button
@@ -535,33 +534,33 @@ export default function CountdownFormPage() {
                   className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
                     weeklyDay === i
                       ? 'bg-indigo-500 text-white'
-                      : 'bg-white/10 backdrop-blur text-white/70 hover:bg-white/20'
+                      : 'bg-[var(--surface)] text-[var(--text-2)] hover:bg-[var(--surface-2)]'
                   }`}
                 >
                   {name}
                 </button>
               ))}
             </div>
-            {computedSolar && <p className="text-white/50 text-xs mt-1">下次日期：{computedSolar}</p>}
+            {computedSolar && <p className="text-[var(--muted)] text-xs mt-1">下次日期：{computedSolar}</p>}
           </div>
         )}
 
         {/* 休息日跳过（倒数只统计工作日） */}
         <div className="mb-4">
-          <div className="bg-white/10 backdrop-blur rounded-xl p-4 flex items-center gap-3">
+          <div className="bg-[var(--surface)] rounded-xl p-4 flex items-center gap-3">
             <div className="flex-1">
-              <span className="text-sm font-medium text-white">🏖️ 跳过法定节假日和周末</span>
-              <p className="text-xs text-white/40 mt-0.5">倒数天数只统计工作日（调休上班的周末照常计算）</p>
+              <span className="text-sm font-medium text-[var(--text)]">🏖️ 跳过法定节假日和周末</span>
+              <p className="text-xs text-[var(--muted)] mt-0.5">倒数天数只统计工作日（调休上班的周末照常计算）</p>
             </div>
             <button
               type="button"
               onClick={() => setSkipRest(!skipRest)}
               className={`relative w-12 h-7 rounded-full shrink-0 transition-colors ${
-                skipRest ? 'bg-indigo-500' : 'bg-white/20'
+                skipRest ? 'bg-indigo-500' : 'bg-[var(--surface-2)]'
               }`}
             >
               <span
-                className={`absolute top-0.5 w-6 h-6 rounded-full bg-white/10 shadow transition-all ${
+                className={`absolute top-0.5 w-6 h-6 rounded-full bg-white shadow transition-all ${
                   skipRest ? 'left-5' : 'left-0.5'
                 }`}
               />
@@ -571,7 +570,7 @@ export default function CountdownFormPage() {
 
         {/* 背景颜色 */}
         <div className="mb-4">
-          <label className="block text-sm font-medium text-white/70 mb-2">背景颜色</label>
+          <label className="block text-sm font-medium text-[var(--text-2)] mb-2">背景颜色</label>
           <div className="flex gap-2">
             {CARD_COLORS.map((c) => (
               <button
@@ -579,7 +578,7 @@ export default function CountdownFormPage() {
                 type="button"
                 onClick={() => setColor(c)}
                 className={`w-9 h-9 rounded-full transition-all ${
-                  color === c ? 'ring-2 ring-white ring-offset-2 ring-offset-black/20 scale-110' : ''
+                  color === c ? 'ring-2 ring-white ring-offset-2 ring-offset-[var(--card)] scale-110' : ''
                 }`}
                 style={{ background: c }}
               />
@@ -589,13 +588,13 @@ export default function CountdownFormPage() {
 
         {/* 边框颜色 */}
         <div className="mb-4">
-          <label className="block text-sm font-medium text-white/70 mb-2">边框颜色</label>
+          <label className="block text-sm font-medium text-[var(--text-2)] mb-2">边框颜色</label>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => setBorderColor('')}
-              className={`w-9 h-9 rounded-full transition-all border-2 border-dashed border-white/30 bg-white/10 ${
-                borderColor === '' ? 'ring-2 ring-white ring-offset-2 ring-offset-black/20 scale-110' : ''
+              className={`w-9 h-9 rounded-full transition-all border-2 border-dashed border-[var(--border-2)] bg-[var(--surface)] ${
+                borderColor === '' ? 'ring-2 ring-white ring-offset-2 ring-offset-[var(--card)] scale-110' : ''
               }`}
             />
             {BORDER_COLORS.map((c) => (
@@ -604,7 +603,7 @@ export default function CountdownFormPage() {
                 type="button"
                 onClick={() => setBorderColor(c)}
                 className={`w-9 h-9 rounded-full transition-all ${
-                  borderColor === c ? 'ring-2 ring-white ring-offset-2 ring-offset-black/20 scale-110' : ''
+                  borderColor === c ? 'ring-2 ring-white ring-offset-2 ring-offset-[var(--card)] scale-110' : ''
                 }`}
                 style={{ background: c }}
               />
@@ -614,52 +613,66 @@ export default function CountdownFormPage() {
 
         {/* 备注 */}
         <div className="mb-4">
-          <label className="block text-sm font-medium text-white/70 mb-2">备注</label>
+          <label className="block text-sm font-medium text-[var(--text-2)] mb-2">备注</label>
           <textarea
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="添加备注..."
             maxLength={100}
             rows={3}
-            className="w-full px-4 py-2.5 rounded-xl border border-white/10 bg-white/10 backdrop-blur text-white text-sm placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"
+            className="ht-input resize-none"
           />
         </div>
 
         {/* 置顶 & 提醒 */}
         <div className="space-y-3 mb-6">
-          <div className="bg-white/10 backdrop-blur rounded-xl p-4 flex items-center gap-3">
+          <div className="bg-[var(--surface)] rounded-xl p-4 flex items-center gap-3">
             <div className="flex-1">
-              <span className="text-sm font-medium text-white">📌 置顶</span>
+              <span className="text-sm font-medium text-[var(--text)]">📌 置顶</span>
             </div>
             <button
               type="button"
               onClick={() => setPinned(!pinned)}
               className={`relative w-12 h-7 rounded-full shrink-0 transition-colors ${
-                pinned ? 'bg-indigo-500' : 'bg-white/20'
+                pinned ? 'bg-indigo-500' : 'bg-[var(--surface-2)]'
               }`}
             >
               <span
-                className={`absolute top-0.5 w-6 h-6 rounded-full bg-white/10 shadow transition-all ${
+                className={`absolute top-0.5 w-6 h-6 rounded-full bg-white shadow transition-all ${
                   pinned ? 'left-5' : 'left-0.5'
                 }`}
               />
             </button>
           </div>
 
-          <div className="bg-white/10 backdrop-blur rounded-xl p-4 flex items-center gap-3">
+          <div className="bg-[var(--surface)] rounded-xl p-4 flex items-center gap-3">
             <div className="flex-1">
-              <span className="text-sm font-medium text-white">⏰ 截止前一天提醒</span>
-              <p className="text-xs text-white/40 mt-0.5">12:00 和 18:00</p>
+              <span className="text-sm font-medium text-[var(--text)]">⏰ 到期前一天提醒</span>
+              <p className="text-xs text-[var(--muted)] mt-0.5">前一天 20:00 系统通知</p>
             </div>
             <button
               type="button"
-              onClick={() => setRemind(!remind)}
+              onClick={async () => {
+                const next = !remind;
+                if (next && isNativeApp()) {
+                  const ok = await requestNotificationPermission();
+                  if (!ok) {
+                    showToast('通知权限没开，到点不会响；请到系统设置里允许通知');
+                    return;
+                  }
+                  if (!(await getExactAlarmSetting())) {
+                    showToast('还要允许「闹钟和提醒」，通知才能准点');
+                    openExactAlarmSettings();
+                  }
+                }
+                setRemind(next);
+              }}
               className={`relative w-12 h-7 rounded-full shrink-0 transition-colors ${
-                remind ? 'bg-indigo-500' : 'bg-white/20'
+                remind ? 'bg-indigo-500' : 'bg-[var(--surface-2)]'
               }`}
             >
               <span
-                className={`absolute top-0.5 w-6 h-6 rounded-full bg-white/10 shadow transition-all ${
+                className={`absolute top-0.5 w-6 h-6 rounded-full bg-white shadow transition-all ${
                   remind ? 'left-5' : 'left-0.5'
                 }`}
               />

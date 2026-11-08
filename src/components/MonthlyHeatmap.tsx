@@ -41,10 +41,10 @@ export default function MonthlyHeatmap({ checkins, habitId, year, month }: Props
 
   function colorClass(count: number): string {
     if (count < 0) return 'invisible';
-    if (count === 0) return 'bg-white/10 dark:bg-white/5';
+    if (count === 0) return 'bg-[var(--surface-2)]';
     const level = Math.ceil((count / maxCount) * 4);
     const colors = [
-      'bg-white/10 dark:bg-white/5',
+      'bg-[var(--surface-2)]',
       'bg-emerald-200 dark:bg-emerald-900',
       'bg-emerald-300 dark:bg-emerald-700',
       'bg-emerald-400 dark:bg-emerald-500',
@@ -56,11 +56,11 @@ export default function MonthlyHeatmap({ checkins, habitId, year, month }: Props
   const weekHeaders = ['一', '二', '三', '四', '五', '六', '日'];
 
   return (
-    <div className="bg-white/15 dark:bg-black/20 backdrop-blur-md rounded-2xl p-4">
-      <h3 className="font-semibold text-gray-700 dark:text-gray-300 mb-3">本月打卡</h3>
+    <div className="ht-card p-4">
+      <h3 className="font-semibold text-[var(--text)] mb-3">本月打卡</h3>
       <div className="grid grid-cols-7 gap-1">
         {weekHeaders.map((w) => (
-          <div key={w} className="text-center text-xs text-gray-400 mb-1">{w}</div>
+          <div key={w} className="text-center text-xs text-[var(--muted)] mb-1">{w}</div>
         ))}
         {data.map((d, i) => (
           <div

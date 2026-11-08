@@ -94,14 +94,14 @@ export default function OverviewCards({ habits, checkins, pomodoroRecords, habit
   return (
     <div className="grid grid-cols-2 gap-3">
       {cards.map((c) => (
-        <div key={c.label} className="bg-white/15 dark:bg-black/20 backdrop-blur-md rounded-2xl p-4">
-          <div className="flex items-center gap-2 text-sm text-gray-400 mb-1">
+        <div key={c.label} className="ht-card p-4">
+          <div className="flex items-center gap-2 text-sm text-[var(--muted)] mb-1">
             <span>{c.icon}</span>
             <span>{c.label}</span>
           </div>
-          <div className="text-2xl font-bold text-gray-800 dark:text-gray-200">
+          <div className="text-2xl font-bold text-[var(--text)]">
             {c.value}
-            <span className="text-sm font-normal text-gray-400 ml-1">{c.unit}</span>
+            <span className="text-sm font-normal text-[var(--muted)] ml-1">{c.unit}</span>
           </div>
         </div>
       ))}

@@ -54,21 +54,21 @@ export default function FeedbackPage() {
   };
 
   return (
-    <div className="min-h-dvh relative" style={{ background: 'url(/feedback-bg.jpg) center/cover no-repeat', minHeight: '100dvh' }}>
-      <div className="absolute inset-0 bg-black/40 z-[1]" />
-      <div className="max-w-lg mx-auto px-4 pt-8 pb-4 relative z-10">
-        <div className="flex items-center justify-between mb-6">
-          <h1 className="text-xl font-bold text-white drop-shadow-lg">💬 意见反馈</h1>
-          <button onClick={() => navigate(-1)} className="text-white/50 hover:text-white text-sm">← 返回</button>
+    <div className="ht-page">
+      <div className="ht-wrap">
+        <div className="flex items-center justify-between mb-1">
+          <h1 className="ht-title">💬 意见反馈</h1>
+          <button onClick={() => navigate(-1)} className="ht-muted text-sm">← 返回</button>
         </div>
+        <p className="ht-sub mb-5">用起来哪里别扭，直接告诉我</p>
 
         {sent ? (
           <div className="text-center py-12">
             <span className="text-5xl block mb-4">📬</span>
-            <h2 className="text-lg font-bold text-white mb-2">感谢反馈！</h2>
-            <p className="text-white/50 text-sm mb-4">已发送到邮箱，我会尽快查看</p>
+            <h2 className="text-lg font-bold text-[var(--text)] mb-2">感谢反馈！</h2>
+            <p className="text-[var(--muted)] text-sm mb-4">已发送到邮箱，我会尽快查看</p>
             <button onClick={() => { setSent(false); setText(''); setScreenshots([]); }}
-              className="text-indigo-400 text-sm">继续反馈</button>
+              className="text-[var(--accent)] text-sm">继续反馈</button>
           </div>
         ) : (
           <div className="space-y-4">
@@ -77,7 +77,7 @@ export default function FeedbackPage() {
               onChange={e => setText(e.target.value)}
               placeholder="请详细描述你的意见或遇到的问题..."
               rows={6}
-              className="w-full px-4 py-3 rounded-2xl bg-white/10 backdrop-blur-sm text-white text-sm placeholder-white/30 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-400"
+              className="w-full px-4 py-3 rounded-2xl bg-[var(--card)] border border-[var(--border)] text-[var(--text)] text-sm placeholder:text-[var(--muted-2)] resize-none focus:outline-none focus:ring-2 focus:ring-[var(--accent-border)]"
             />
 
             {/* Screenshots */}
@@ -95,17 +95,17 @@ export default function FeedbackPage() {
 
             <div className="flex gap-3">
               <button onClick={() => fileRef.current?.click()}
-                className="flex-1 py-3 rounded-xl bg-white/10 text-white/70 text-sm hover:bg-white/15 transition-colors">
+                className="flex-1 py-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-[var(--text-2)] text-sm hover:bg-[var(--surface-2)] transition-colors">
                 📷 添加截图
               </button>
               <input ref={fileRef} type="file" accept="image/*" onChange={addScreenshot} className="hidden" />
               <button onClick={handleSend}
                 disabled={!text.trim() || sending}
-                className="flex-1 py-3 rounded-xl bg-indigo-500 text-white font-semibold text-sm hover:bg-indigo-600 disabled:opacity-30 transition-all">
+                className="flex-1 py-3 rounded-xl bg-[var(--accent)] text-white font-semibold text-sm hover:brightness-110 disabled:opacity-30 transition-all">
                 {sending ? '发送中...' : '📤 发送反馈'}
               </button>
             </div>
-            <p className="text-[10px] text-white/20 text-center">发送后我会在 515327096@qq.com 收到你的反馈</p>
+            <p className="text-[10px] text-[var(--muted-2)] text-center">发送后我会在 515327096@qq.com 收到你的反馈</p>
           </div>
         )}
       </div>

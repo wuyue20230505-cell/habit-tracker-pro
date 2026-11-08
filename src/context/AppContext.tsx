@@ -1,12 +1,16 @@
 import { createContext, useContext, useReducer, useEffect, useRef, type ReactNode } from 'react';
-import type { AppState, AppAction, Habit, Checkin, ActivePomodoro, Goal, Countdown } from '../types';
+import type { AppState, AppAction, Habit, Checkin, ActivePomodoro, Goal, GoalEvent, Countdown } from '../types';
 import { generateId, today } from '../utils/date';
+import { evaluateGoal, goalMode } from '../utils/goals';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import { syncToLeaderboard } from '../utils/leaderboardSync';
 import { pushAll, pullAll } from '../utils/cloudSync';
 import { supabase } from '../lib/supabase';
+import { normalizeAppState, saveAutoBackup, STATE_VERSION } from '../utils/migration';
 
 const initialState: AppState = {
+  version: STATE_VERSION,
+  settings: {},
   habits: [],
   checkins: [],
   activePomodoro: null,
@@ -14,6 +18,7 @@ const initialState: AppState = {
   goals: [],
   countdowns: [],
   deletedHabitIds: [],
+  deletedCheckinIds: [],
 };
 
 function reducer(state: AppState, action: AppAction): AppState {
@@ -29,7 +34,8 @@ function reducer(state: AppState, action: AppAction): AppState {
         ),
       };
 
-    case 'DELETE_HABIT':
+    case 'DELETE_HABIT': {
+      const removedCheckins = state.checkins.filter((c) => c.habitId === action.payload);
       return {
         ...state,
         habits: state.habits.filter((h) => h.id !== action.payload),
@@ -39,7 +45,12 @@ function reducer(state: AppState, action: AppAction): AppState {
         deletedHabitIds: state.deletedHabitIds.includes(action.payload)
           ? state.deletedHabitIds
           : [...state.deletedHabitIds, action.payload],
+        deletedCheckinIds: Array.from(new Set([
+          ...state.deletedCheckinIds,
+          ...removedCheckins.map((c) => c.id),
+        ])),
       };
+    }
 
     case 'ARCHIVE_HABIT':
       return {
@@ -62,9 +73,11 @@ function reducer(state: AppState, action: AppAction): AppState {
       );
       if (idx === -1) return state;
       const realIdx = state.checkins.length - 1 - idx;
+      const removed = state.checkins[realIdx];
       return {
         ...state,
         checkins: state.checkins.filter((_, i) => i !== realIdx),
+        deletedCheckinIds: Array.from(new Set([...state.deletedCheckinIds, removed.id])),
       };
     }
 
@@ -152,15 +165,20 @@ function reducer(state: AppState, action: AppAction): AppState {
         countdowns: state.countdowns.filter((c) => c.id !== action.payload),
       };
 
+    case 'IMPORT_STATE':
+      return action.payload;
+
     case 'CLOUD_SYNC':
       return {
         ...state,
+        version: STATE_VERSION,
         habits: action.payload.habits,
         checkins: action.payload.checkins,
         pomodoroRecords: action.payload.records,
         goals: action.payload.goals || [],
         countdowns: action.payload.countdowns || [],
         deletedHabitIds: action.payload.deletedHabitIds || [],
+        deletedCheckinIds: action.payload.deletedCheckinIds || [],
       };
 
     default:
@@ -184,11 +202,16 @@ interface AppContextType {
   addGoal: (data: Omit<Goal, 'id' | 'status' | 'currentValue' | 'createdAt'>) => void;
   updateGoal: (id: string, patch: Partial<Goal>) => void;
   incrementGoal: (id: string, delta: number) => boolean;
+  addGoalEvent: (id: string, date?: string, note?: string) => boolean;
+  removeGoalEvent: (id: string, eventId: string) => void;
+  refreshGoals: () => void;
   deleteGoal: (id: string) => void;
   startGoalPomodoro: (goal: Goal) => void;
   addCountdown: (data: Omit<Countdown, 'id' | 'createdAt'>) => void;
   updateCountdown: (id: string, patch: Partial<Countdown>) => void;
   deleteCountdown: (id: string) => void;
+  /** 导入/覆盖本地状态；replaceCloud 用于「覆盖」模式同步清掉云端旧数据 */
+  replaceState: (next: AppState, replaceCloud?: boolean) => void;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
@@ -196,7 +219,7 @@ const AppContext = createContext<AppContextType | null>(null);
 export function AppProvider({ children, uid }: { children: ReactNode; uid?: string }) {
   const storageKey = `habit-${uid || 'local'}`;
   const [rawState, setState] = useLocalStorage<AppState>(storageKey, initialState);
-  const state: AppState = { ...initialState, ...rawState, pomodoroRecords: rawState.pomodoroRecords || [], goals: rawState.goals || [], countdowns: rawState.countdowns || [], deletedHabitIds: rawState.deletedHabitIds || [] };
+  const state: AppState = normalizeAppState({ ...initialState, ...rawState });
   const [stateSnapshot, dispatch] = useReducer(reducer, state);
   const cloudSynced = useRef(false);
   const cloudReady = useRef(false); // pullAll 完成后才允许 push
@@ -204,6 +227,12 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
   // React 批量更新只保留最后一次 setState 直接值，会丢中间状态，
   // 必须用 ref 同步推进派生，确保每次 action 都基于最新状态
   const latestState = useRef(stateSnapshot);
+
+  // 自动备份：每次数据变化 1.5s 后覆盖写一份，导入/误删后可恢复
+  useEffect(() => {
+    const t = setTimeout(() => saveAutoBackup(stateSnapshot), 1500);
+    return () => clearTimeout(t);
+  }, [stateSnapshot]);
 
   // ── 登录后同步云端数据 ──
   useEffect(() => {
@@ -216,17 +245,17 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
       // 先推送本地状态到云端，确保本地删除同步上去
       // 使用 latestState.current 而非闭包中的 state（后者在 effect 里是过时的）
       const local = latestState.current;
-      pushAll(local.habits, local.checkins, local.pomodoroRecords || [], local.deletedHabitIds || [])
+      pushAll(local.habits, local.checkins, local.pomodoroRecords || [], local.deletedHabitIds || [], local.deletedCheckinIds || [])
         .catch(() => {}) // 网络失败不阻塞后续流程
         .then(() => pullAll())
         .then((cloud) => {
           cloudReady.current = true;
 
           // 合并：本地优先覆盖云端同名 id，新增的取并集
-          const mergeArr = <T extends { id: string }>(a: T[], b: T[]) => {
+          const mergeArr = <T extends { id: string }>(cloud: T[], local: T[]) => {
             const map = new Map<string, T>();
-            // b（本地）先加入 → a（云端）覆盖同名 → 本地胜
-            [...b, ...a].forEach(x => map.set(x.id, x));
+            // 云端先加入 → 本地后加入覆盖同名 → 本地胜
+            [...cloud, ...local].forEach((x) => map.set(x.id, x));
             return [...map.values()];
           };
           // 墓碑并集：本地已删 + 云端已删，合并结果一律剔除
@@ -234,16 +263,34 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
             ...(local.deletedHabitIds || []),
             ...(cloud.deletedHabitIds || []),
           ]));
+          const deletedCheckinIds = Array.from(new Set([
+            ...(local.deletedCheckinIds || []),
+            ...(cloud.deletedCheckinIds || []),
+          ]));
           const habits = mergeArr(cloud.habits, local.habits).filter((h) => !deletedHabitIds.includes(h.id));
-          const checkins = mergeArr(cloud.checkins, local.checkins).filter((c) => !deletedHabitIds.includes(c.habitId));
+          const checkins = mergeArr(cloud.checkins, local.checkins).filter(
+            (c) => !deletedHabitIds.includes(c.habitId) && !deletedCheckinIds.includes(c.id),
+          );
           const records = mergeArr(cloud.records, local.pomodoroRecords || []);
           const goals = mergeArr((cloud as any).goals || [], local.goals || []);
           const countdowns = mergeArr((cloud as any).countdowns || [], local.countdowns || []);
 
-          const newState: AppState = { habits, checkins, activePomodoro: null, pomodoroRecords: records, goals, countdowns, deletedHabitIds };
+          const newState: AppState = {
+            version: STATE_VERSION,
+            settings: latestState.current.settings,
+            habits,
+            checkins,
+            // 云端同步不该把正在跑的番茄钟清掉（旧实现写成 null，刷新就丢计时）
+            activePomodoro: latestState.current.activePomodoro,
+            pomodoroRecords: records,
+            goals,
+            countdowns,
+            deletedHabitIds,
+            deletedCheckinIds,
+          };
           setState(newState);
           latestState.current = newState;
-          dispatch({ type: 'CLOUD_SYNC', payload: { habits, checkins, records, goals, countdowns, deletedHabitIds } });
+          dispatch({ type: 'CLOUD_SYNC', payload: { habits, checkins, records, goals, countdowns, deletedHabitIds, deletedCheckinIds } });
         })
         // 云端拉取失败时保持 cloudReady=false：本地照常读写，等下次登录再同步
         .catch(() => { cloudReady.current = false; });
@@ -262,7 +309,7 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
       (persistDispatch as any)._t = setTimeout(() => {
         if (cloudReady.current) {
           // 后台同步失败不打扰用户；本地数据已由 useLocalStorage 落盘
-          pushAll(newState.habits, newState.checkins, newState.pomodoroRecords || [], newState.deletedHabitIds || []).catch(() => {});
+          pushAll(newState.habits, newState.checkins, newState.pomodoroRecords || [], newState.deletedHabitIds || [], newState.deletedCheckinIds || []).catch(() => {});
         }
       }, 2000);
     }
@@ -399,11 +446,15 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
 
   // ── 目标操作 ────────────────────────────
   const addGoal = (data: Omit<Goal, 'id' | 'status' | 'currentValue' | 'createdAt'>) => {
+    const mode = data.mode ?? 'build';
     const goal: Goal = {
       ...data,
       id: generateId(),
       status: 'active',
       currentValue: 0,
+      mode,
+      events: data.events ?? [],
+      unit: mode === 'quit-streak' ? '天' : mode === 'quit-quota' ? '次' : data.unit,
       createdAt: new Date().toISOString(),
     };
     persistDispatch({ type: 'ADD_GOAL', payload: goal });
@@ -418,9 +469,45 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
   const incrementGoal = (id: string, delta: number): boolean => {
     const goal = latestState.current.goals.find((g) => g.id === id);
     if (!goal || goal.status !== 'active') return false;
+    // 戒除型不走手动累加：连续型靠事件，限额型靠周期内次数
+    if (goalMode(goal) !== 'build') return false;
     const nextVal = Math.min(goal.targetValue, goal.currentValue + delta);
     persistDispatch({ type: 'INCREMENT_GOAL', payload: { id, delta } });
     return nextVal >= goal.targetValue;
+  };
+
+  /** 记一笔破戒/超限。同一天只能记一次（幂等，防误点） */
+  const addGoalEvent = (id: string, date?: string, note?: string): boolean => {
+    const goal = latestState.current.goals.find((g) => g.id === id);
+    if (!goal || goal.status !== 'active') return false;
+    if (goalMode(goal) === 'build') return false;
+    const d = date || today();
+    if (d > today() || d < goal.startDate) return false;
+    if (goal.endDate && d > goal.endDate) return false;
+    if ((goal.events ?? []).some((e) => e.date === d)) return false;
+    const event: GoalEvent = { id: generateId(), date: d, ...(note?.trim() ? { note: note.trim() } : {}) };
+    const events = [...(goal.events ?? []), event].sort((a, b) => a.date.localeCompare(b.date));
+    const next = evaluateGoal({ ...goal, events });
+    persistDispatch({ type: 'UPDATE_GOAL', payload: next });
+    return true;
+  };
+
+  const removeGoalEvent = (id: string, eventId: string) => {
+    const goal = latestState.current.goals.find((g) => g.id === id);
+    if (!goal) return;
+    const events = (goal.events ?? []).filter((e) => e.id !== eventId);
+    const next = evaluateGoal({ ...goal, events });
+    persistDispatch({ type: 'UPDATE_GOAL', payload: next });
+  };
+
+  /** 惰性重算（跨天/回到目标页时调用），不依赖定时器 */
+  const refreshGoals = () => {
+    for (const goal of latestState.current.goals) {
+      const next = evaluateGoal(goal);
+      if (next !== goal) {
+        persistDispatch({ type: 'UPDATE_GOAL', payload: next });
+      }
+    }
   };
 
   const deleteGoal = (id: string) => {
@@ -464,6 +551,21 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
     persistDispatch({ type: 'DELETE_COUNTDOWN', payload: id });
   };
 
+  const replaceState = (next: AppState, replaceCloud = false) => {
+    persistDispatch({ type: 'IMPORT_STATE', payload: next });
+    if (replaceCloud && supabase && cloudSynced.current) {
+      // 「覆盖」是用户明确选择：云端也清空重写，避免旧数据下次登录又合并回来
+      pushAll(
+        next.habits,
+        next.checkins,
+        next.pomodoroRecords || [],
+        next.deletedHabitIds || [],
+        next.deletedCheckinIds || [],
+        { replace: true },
+      ).catch(() => {});
+    }
+  };
+
   return (
     <AppContext.Provider
       value={{
@@ -482,11 +584,15 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
         addGoal,
         updateGoal,
         incrementGoal,
+        addGoalEvent,
+        removeGoalEvent,
+        refreshGoals,
         deleteGoal,
         startGoalPomodoro,
         addCountdown,
         updateCountdown,
         deleteCountdown,
+        replaceState,
       }}
     >
       {children}

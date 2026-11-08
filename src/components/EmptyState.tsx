@@ -9,8 +9,8 @@ export default function EmptyState({ icon, title, description, action }: Props) 
   return (
     <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
       <span className="text-6xl mb-4">{icon}</span>
-      <h3 className="text-lg font-semibold text-gray-700 dark:text-gray-300 mb-2">{title}</h3>
-      <p className="text-gray-400 dark:text-gray-500 mb-6 max-w-xs">{description}</p>
+      <h3 className="text-lg font-semibold text-[var(--text)] mb-2">{title}</h3>
+      <p className="text-[var(--muted)] text-sm mb-6 max-w-xs">{description}</p>
       {action && (
         <button
           onClick={action.onClick}

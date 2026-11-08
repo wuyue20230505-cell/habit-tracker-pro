@@ -1,7 +1,14 @@
+/** 习惯级提醒：本地 HH:mm，一天最多一次（与小程序字段一致） */
+export interface HabitReminder {
+  enabled: boolean;
+  time: string;
+}
+
 export interface Habit {
   id: string;
   name: string;
   emoji: string;
+  iconImage?: string;       // 小程序：自选本地图标（优先级高于 emoji）
   color: string;
   frequency: Frequency;
   createdAt: string;
@@ -10,12 +17,17 @@ export interface Habit {
   pomodoroMinutes?: number;
   breakMinutes?: number;
   dailyGoal?: number;
+  unit?: string;            // 小程序：量化单位（杯 / 分钟 / 页）
+  amountPerCheckin?: number; // 小程序：每次打卡计入多少单位，默认 1
+  reminder?: HabitReminder;  // 小程序：习惯级提醒
   excludeHolidays?: boolean; // 每天频率：法定节假日跳过打卡
   excludeWeekends?: boolean; // 每天频率：周末休息跳过打卡
+  /** 从小程序迁移前的原始 ID；导出回小程序时用它，避免两端新增重复副本 */
+  legacyId?: string;
 }
 
 export type Frequency =
-  | { type: 'daily' }
+  | { type: 'daily'; count?: number }
   | { type: 'weekly'; count: number }
   | { type: 'monthly'; count: number };
 
@@ -44,11 +56,27 @@ export interface PomodoroRecord {
   date: string;
   minutes: number;
   habitId?: string;
+  legacyId?: string;
 }
 
 // ====== 目标 ======
 export type GoalStatus = 'active' | 'completed' | 'abandoned';
-export type GoalCategory = '学习' | '健康' | '财务' | '生活' | '其他';
+// 养成型：学习/健康/财务/生活/其他；限额戒除：烟酒/饮食/熬夜/手机/消费/其他。
+// 「戒除」保留只为旧数据仍能显示颜色，新表单不再提供。
+export type GoalCategory =
+  | '学习' | '健康' | '财务' | '生活'
+  | '烟酒' | '饮食' | '熬夜' | '手机' | '消费'
+  | '戒除' | '其他';
+
+/** 目标模式（与小程序一致，缺省按 build 处理） */
+export type GoalMode = 'build' | 'quit-streak' | 'quit-quota';
+
+/** 戒除型事件：连续型=破戒，限额型=超限。同一天最多一条 */
+export interface GoalEvent {
+  id: string;
+  date: string;      // YYYY-MM-DD，本地日期
+  note?: string;     // 诱因 / 场景，可选
+}
 
 export interface Goal {
   id: string;
@@ -65,6 +93,10 @@ export interface Goal {
   createdAt: string;
   completedAt?: string;
   remindEnabled?: boolean;
+  mode?: GoalMode;
+  events?: GoalEvent[];             // 仅戒除型使用
+  outcome?: 'met' | 'exceeded';     // 周期结束时的结论
+  legacyId?: string;                // 小程序迁移前的原始 ID
 }
 
 // ====== 倒数日 ======
@@ -85,11 +117,20 @@ export interface Countdown {
   remindEnabled?: boolean;
   skipHolidays?: boolean; // 倒数只统计工作日（跳过法定节假日）
   skipWeekends?: boolean; // 倒数只统计工作日（跳过周末休息）
+  excludeHolidays?: boolean; // 小程序字段：与 skipHolidays 同义，迁移时双向映射
   createdAt: string;
+  legacyId?: string; // 小程序迁移前的原始 ID
+}
+
+export interface AppSettings {
+  /** 专注时是否让屏幕常亮（默认关，省电） */
+  keepScreenOn?: boolean;
 }
 
 // ====== 全局状态 ======
 export type AppState = {
+  version?: number;
+  settings?: AppSettings;
   habits: Habit[];
   checkins: Checkin[];
   activePomodoro: ActivePomodoro | null;
@@ -97,6 +138,7 @@ export type AppState = {
   goals: Goal[];
   countdowns: Countdown[];
   deletedHabitIds: string[]; // 已删除习惯的墓碑 id，同步云端防止复活
+  deletedCheckinIds: string[]; // 已删除打卡的墓碑 id，防止云端把它拉回来
 };
 
 export type AppAction =
@@ -118,4 +160,5 @@ export type AppAction =
   | { type: 'ADD_COUNTDOWN'; payload: Countdown }
   | { type: 'UPDATE_COUNTDOWN'; payload: Countdown }
   | { type: 'DELETE_COUNTDOWN'; payload: string }
-  | { type: 'CLOUD_SYNC'; payload: { habits: Habit[]; checkins: Checkin[]; records: PomodoroRecord[]; goals: Goal[]; countdowns: Countdown[]; deletedHabitIds: string[] } };
+  | { type: 'IMPORT_STATE'; payload: AppState }
+  | { type: 'CLOUD_SYNC'; payload: { habits: Habit[]; checkins: Checkin[]; records: PomodoroRecord[]; goals: Goal[]; countdowns: Countdown[]; deletedHabitIds: string[]; deletedCheckinIds: string[] } };

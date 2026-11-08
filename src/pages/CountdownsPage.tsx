@@ -65,7 +65,7 @@ export default function CountdownsPage() {
       <button
         key={c.id}
         onClick={() => navigate(`/countdowns/${c.id}`)}
-        className={`relative rounded-2xl p-5 text-white shadow-lg text-left w-full transition-all hover:scale-[1.02] ${
+        className={`relative rounded-2xl px-5 py-4 text-white text-left w-full transition-all active:scale-[0.99] ${
           isPast ? 'opacity-70' : ''
         } ${c.pinned ? 'shadow-indigo-500/30' : ''}`}
         style={{
@@ -76,59 +76,48 @@ export default function CountdownsPage() {
           borderColor: c.borderColor || 'transparent',
           borderWidth: c.borderColor ? '4px' : '0',
           borderStyle: 'solid',
+          boxShadow: '0 8px 24px rgba(0,0,0,.12)',
+          textShadow: c.image ? '0 2px 8px rgba(0,0,0,.4)' : undefined,
         }}
       >
-        {/* Badges */}
-        {c.pinned && <span className="absolute top-3 right-3 text-sm">📌</span>}
-        {tomorrow && c.remindEnabled && <span className="absolute top-3 left-3 text-sm">⚠️</span>}
+        {c.pinned && <span className="absolute top-3 left-4 text-sm">📌</span>}
+        {tomorrow && c.remindEnabled && <span className="absolute top-3 right-4 text-sm">⚠️</span>}
 
-        <div className="mb-3">
-          <span className="text-5xl font-extrabold">{days}</span>
-          <span className={`${skipActive ? 'text-sm' : 'text-xl'} ml-1 opacity-80`}>
-            {skipActive ? '个工作日' : '天'}
-          </span>
+        <div className="flex items-baseline justify-center gap-1 py-1">
+          <span className="text-5xl font-extrabold leading-none">{days}</span>
+          <span className="text-base font-medium opacity-85">{skipActive ? '个工作日' : '天'}</span>
         </div>
 
-        <div>
-          <p className="font-semibold text-base truncate">{c.name}</p>
-          <p className="text-sm opacity-70 mt-0.5">
-            {showPast ? label : (isPast ? label : dateDisplay)}
-          </p>
+        <div className="flex items-end justify-between gap-2 mt-2">
+          <p className="font-semibold text-sm truncate">{c.name}</p>
+          <p className="text-xs opacity-80 shrink-0">{showPast ? label : (isPast ? label : dateDisplay)}</p>
         </div>
       </button>
     );
   };
 
   return (
-    <div className="min-h-dvh relative">
-      <div
-        className="fixed inset-0 bg-cover bg-center bg-no-repeat"
-        style={{ backgroundImage: "url('/bg-leaderboard.jpg')", filter: 'saturate(1.08) brightness(1.04) contrast(1.05)' }}
-      />
-      <div className="fixed inset-0 bg-black/5 dark:bg-black/20" />
-
-      <div className="relative max-w-lg mx-auto px-4 pt-4 sm:pt-6 pb-24">
+    <div className="ht-page">
+      <div className="ht-wrap">
         {/* 头部 */}
-        <div className="mb-5">
-          <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-200 mb-3">倒数日</h1>
-          <div className="flex gap-2">
+        <div className="flex items-center gap-3 mb-4">
+          <h1 className="ht-title flex-1">倒数日</h1>
+          <div className="flex gap-1.5">
             <button
               onClick={() => setShowPast(false)}
-              className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
-                !showPast
-                  ? 'bg-indigo-500 text-white'
-                  : 'bg-white/10 backdrop-blur text-gray-600 dark:text-gray-300 hover:bg-white/20'
+              className={`text-xs px-3 py-1.5 rounded-full font-medium ${
+                !showPast ? 'text-white' : ''
               }`}
+              style={!showPast ? { background: '#6366f1' } : { background: 'var(--surface)', color: 'var(--muted)' }}
             >
               进行中 {activeSorted.length}
             </button>
             <button
               onClick={() => setShowPast(true)}
-              className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
-                showPast
-                  ? 'bg-indigo-500 text-white'
-                  : 'bg-white/10 backdrop-blur text-gray-600 dark:text-gray-300 hover:bg-white/20'
+              className={`text-xs px-3 py-1.5 rounded-full font-medium ${
+                showPast ? 'text-white' : ''
               }`}
+              style={showPast ? { background: '#6366f1' } : { background: 'var(--surface)', color: 'var(--muted)' }}
             >
               已过 {pastSorted.length}
             </button>
@@ -137,13 +126,13 @@ export default function CountdownsPage() {
 
         {/* 列表 */}
         {displayList.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 mt-20">
+          <div className="flex flex-col items-center gap-3 mt-24">
             <span className="text-5xl opacity-60">{showPast ? '📭' : '📅'}</span>
-            <span className="text-gray-500">{showPast ? '没有已过的倒数日' : '还没有倒数日'}</span>
-            {!showPast && <span className="text-gray-400 text-sm">点击右下角 + 创建</span>}
+            <span className="text-sm" style={{ color: 'var(--text-2)' }}>{showPast ? '没有已过的倒数日' : '还没有倒数日'}</span>
+            {!showPast && <span className="text-xs" style={{ color: 'var(--muted)' }}>点击右下角 + 创建</span>}
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-3">
+          <div className="flex flex-col gap-3">
             {displayList.map(renderCard)}
           </div>
         )}
@@ -152,7 +141,9 @@ export default function CountdownsPage() {
         {!showPast && (
           <button
             onClick={() => navigate('/countdowns/new')}
-            className="fixed bottom-24 right-6 z-20 w-14 h-14 rounded-full bg-indigo-500 text-white text-3xl flex items-center justify-center shadow-lg shadow-indigo-500/30 hover:bg-indigo-600 transition-colors"
+            className="fixed bottom-24 right-6 z-20 w-14 h-14 rounded-full text-white text-3xl flex items-center justify-center shadow-lg shadow-indigo-500/30 active:scale-95 transition-transform"
+            style={{ background: '#6366f1' }}
+            aria-label="新建倒数日"
           >
             +
           </button>

@@ -22,7 +22,7 @@ export default function HabitsPage() {
     setFormOpen(true);
   };
 
-  const handleSave = (data: { name: string; emoji: string; color: string; frequency: { type: 'daily' } | { type: 'weekly'; count: number } | { type: 'monthly'; count: number }; usePomodoro: boolean; pomodoroMinutes: number; dailyGoal: number; excludeHolidays: boolean; excludeWeekends: boolean }) => {
+  const handleSave = (data: { name: string; emoji: string; color: string; frequency: { type: 'daily' } | { type: 'weekly'; count: number } | { type: 'monthly'; count: number }; usePomodoro: boolean; pomodoroMinutes: number; dailyGoal: number; excludeHolidays: boolean; excludeWeekends: boolean; unit?: string; amountPerCheckin?: number; iconImage?: string; reminder?: { enabled: boolean; time: string } }) => {
     if (editingHabit) {
       dispatch({ type: 'UPDATE_HABIT', payload: { ...editingHabit, ...data } });
     } else {
@@ -38,116 +38,122 @@ export default function HabitsPage() {
     }
   };
 
+  const freqText = (h: Habit) =>
+    h.frequency.type === 'daily' ? '每天' :
+    h.frequency.type === 'weekly' ? `每周 ${(h.frequency as { type: 'weekly'; count: number }).count} 天` :
+    `每月 ${(h.frequency as { type: 'monthly'; count: number }).count} 天`;
+
   return (
-    <div className="min-h-dvh relative" style={{ background: 'url(/bg-habits.jpg) center/cover no-repeat', backgroundAttachment: 'fixed', minHeight: '100dvh', filter: 'saturate(1.08) brightness(1.04) contrast(1.05)' }}>
-<div className="max-w-lg mx-auto px-4 pt-4 sm:pt-6 pb-4 relative z-10">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-200">习惯管理</h1>
-          <p className="text-white/80 drop-shadow mt-1">
+    <div className="ht-page">
+      <div className="ht-wrap">
+        <div className="flex items-center gap-3 mb-4">
+          <h1 className="ht-title">习惯管理</h1>
+          <p className="ht-sub flex-1">
             {activeHabits.length} 个活跃习惯
             {!isPro && <span className="text-amber-500 ml-1">· 免费版最多3个</span>}
           </p>
+          <button onClick={handleNew} className="ht-btn-primary">+ 新建</button>
         </div>
-        <button
-          onClick={handleNew}
-          className="px-4 py-2 rounded-xl bg-indigo-500 text-white font-medium hover:bg-indigo-600 transition-colors text-sm"
-        >
-          + 新建
-        </button>
-      </div>
 
-      {activeHabits.length === 0 && archivedHabits.length === 0 ? (
-        <EmptyState
-          icon="📋"
-          title="还没有习惯"
-          description="点击右上角新建按钮创建你的第一个习惯"
-        />
-      ) : (
-        <div className={`space-y-2 ${formOpen ? 'hidden' : ''}`}>
-          {activeHabits.map((h) => (
-            <div
-              key={h.id}
-              className="bg-white/15 dark:bg-black/20 backdrop-blur-md rounded-2xl p-4 flex items-center gap-3 shadow-sm"
-            >
-              <span className={`w-3 h-3 rounded-full ${h.color}`} />
-              <span className="text-2xl">{h.emoji}</span>
-              <div className="flex-1 min-w-0">
-                <h3 className="font-medium text-gray-800 dark:text-gray-200 truncate">{h.name}</h3>
-                <p className="text-xs text-gray-400">
-                  {h.frequency.type === 'daily' ? '每天' :
-                   h.frequency.type === 'weekly' ? `每周 ${(h.frequency as { type: 'weekly'; count: number }).count} 天` :
-                   `每月 ${(h.frequency as { type: 'monthly'; count: number }).count} 天`}
-                  {h.frequency.type === 'daily' && (h.excludeHolidays || h.excludeWeekends) ? ' · 除节假日周末' : ''}
-                </p>
-              </div>
-              <button
-                onClick={() => { setEditingHabit(h); setFormOpen(true); }}
-                className="text-sm px-3 py-1.5 rounded-lg bg-white/10 dark:bg-white/5 hover:bg-white/20 dark:hover:bg-white/15"
-              >
-                编辑
-              </button>
-              <button
-                onClick={() => dispatch({ type: 'ARCHIVE_HABIT', payload: h.id })}
-                className="text-sm px-3 py-1.5 rounded-lg bg-white/10 dark:bg-white/5 hover:bg-white/20 dark:hover:bg-white/15"
-              >
-                归档
-              </button>
-              <button
-                onClick={() => setDeletingId(h.id)}
-                className="text-sm px-3 py-1.5 rounded-lg bg-red-50 dark:bg-red-900/30 text-red-500 hover:bg-red-100 dark:hover:bg-red-900/50"
-              >
-                删除
-              </button>
-            </div>
-          ))}
-
-          {archivedHabits.length > 0 && (
-            <div className="mt-6">
-              <h2 className="text-sm font-medium white/80 drop-shadow mb-2">已归档</h2>
-              {archivedHabits.map((h) => (
-                <div
-                  key={h.id}
-                  className="bg-gray-50 dark:bg-gray-800/50 rounded-2xl p-4 flex items-center gap-3 opacity-60"
-                >
-                  <span className="text-2xl">{h.emoji}</span>
-                  <div className="flex-1">
-                    <h3 className="font-medium text-gray-500 line-through">{h.name}</h3>
+        {activeHabits.length === 0 && archivedHabits.length === 0 ? (
+          <EmptyState
+            icon="📋"
+            title="还没有习惯"
+            description="点击右上角新建按钮创建你的第一个习惯"
+          />
+        ) : (
+          <div className={`space-y-2.5 ${formOpen ? 'hidden' : ''}`}>
+            {activeHabits.map((h) => (
+              <div key={h.id} className="ht-card p-4">
+                <div className="flex items-center gap-3">
+                  <div
+                    className="w-11 h-11 rounded-xl flex items-center justify-center text-xl shrink-0 overflow-hidden"
+                    style={{ background: 'var(--surface-2)' }}
+                  >
+                    {h.iconImage ? (
+                      <img src={h.iconImage} className="w-full h-full object-cover" alt="" />
+                    ) : (
+                      <span>{h.emoji}</span>
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <h3 className="font-medium text-sm truncate" style={{ color: 'var(--text)' }}>{h.name}</h3>
+                    <p className="text-[11px] mt-0.5" style={{ color: 'var(--muted)' }}>
+                      {freqText(h)}
+                      {h.frequency.type === 'daily' && (h.excludeHolidays || h.excludeWeekends) ? ' · 除节假日周末' : ''}
+                      {h.unit ? ` · 每次 ${h.amountPerCheckin ?? 1}${h.unit}` : ''}
+                      {h.reminder?.enabled ? ` · ⏰${h.reminder.time}` : ''}
+                    </p>
                   </div>
                   <button
-                    onClick={() => dispatch({ type: 'ARCHIVE_HABIT', payload: h.id })}
-                    className="text-sm px-3 py-1.5 rounded-lg bg-white/10 dark:bg-white/5 hover:bg-white/20 dark:hover:bg-white/15"
+                    onClick={() => { setEditingHabit(h); setFormOpen(true); }}
+                    className="ht-btn !px-2.5"
                   >
-                    恢复
+                    编辑
+                  </button>
+                  <button
+                    onClick={() => dispatch({ type: 'ARCHIVE_HABIT', payload: h.id })}
+                    className="ht-btn !px-2.5"
+                  >
+                    归档
                   </button>
                   <button
                     onClick={() => setDeletingId(h.id)}
-                    className="text-sm px-3 py-1.5 rounded-lg bg-red-50 dark:bg-red-900/30 text-red-500 hover:bg-red-100 dark:hover:bg-red-900/50"
+                    className="text-xs px-2.5 py-1.5 rounded-lg text-red-500"
+                    style={{ background: 'rgba(239,68,68,.08)' }}
                   >
                     删除
                   </button>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+              </div>
+            ))}
 
-      <HabitForm
-        open={formOpen}
-        habit={editingHabit}
-        onSave={handleSave}
-        onClose={() => { setFormOpen(false); setEditingHabit(null); }}
-      />
+            {archivedHabits.length > 0 && (
+              <div className="pt-5">
+                <h2 className="text-xs font-medium mb-2" style={{ color: 'var(--muted)' }}>已归档</h2>
+                <div className="space-y-2">
+                  {archivedHabits.map((h) => (
+                    <div key={h.id} className="ht-surface p-4 flex items-center gap-3 opacity-60">
+                      <span className="text-xl">{h.emoji}</span>
+                      <div className="flex-1">
+                        <h3 className="text-sm line-through" style={{ color: 'var(--muted)' }}>{h.name}</h3>
+                      </div>
+                      <button
+                        onClick={() => dispatch({ type: 'ARCHIVE_HABIT', payload: h.id })}
+                        className="ht-btn !px-2.5"
+                      >
+                        恢复
+                      </button>
+                      <button
+                        onClick={() => setDeletingId(h.id)}
+                        className="text-xs px-2.5 py-1.5 rounded-lg text-red-500"
+                        style={{ background: 'rgba(239,68,68,.08)' }}
+                      >
+                        删除
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
-      <ConfirmDialog
-        open={deletingId !== null}
-        title="删除习惯"
-        message="确定要删除这个习惯吗？相关的打卡记录也会被删除，此操作不可撤销。"
-        onConfirm={handleDelete}
-        onCancel={() => setDeletingId(null)}
-      />
-    </div>
+        <HabitForm
+          open={formOpen}
+          habit={editingHabit}
+          onSave={handleSave}
+          onClose={() => { setFormOpen(false); setEditingHabit(null); }}
+        />
+
+        <ConfirmDialog
+          open={deletingId !== null}
+          title="删除习惯"
+          message="确定要删除这个习惯吗？相关的打卡记录也会被删除，此操作不可撤销。"
+          onConfirm={handleDelete}
+          onCancel={() => setDeletingId(null)}
+        />
+      </div>
     </div>
   );
 }

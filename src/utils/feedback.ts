@@ -10,12 +10,14 @@ export function initTapFeedback(): void {
   document.addEventListener('click', (e) => {
     const target = e.target as HTMLElement | null;
     if (!target) return;
-    // 只对可点击元素反馈，避免滑动/误触时频繁震动
-    const el = target.closest('button, a, [role="button"], input[type="checkbox"], input[type="date"], input[type="file"]');
+    // 覆盖所有常见可点击元素；小程序 tapFeedback 用的是 light 级短震
+    const el = target.closest(
+      'button, a, [role="button"], [data-tap], input, select, textarea, label, .cursor-pointer',
+    );
     if (!el) return;
     try {
       if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-        navigator.vibrate(8);
+        navigator.vibrate(15);
       }
     } catch {
       /* 不支持的环境静默忽略 */

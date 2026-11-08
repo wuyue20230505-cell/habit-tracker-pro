@@ -23,43 +23,43 @@ export default function GoalCompleteModal({ open, goal, onClose }: Props) {
     : `${days} 天`;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
-      <div className="bg-white/15 dark:bg-black/20 backdrop-blur-xl rounded-2xl p-6 mx-4 max-w-sm w-full shadow-xl" onClick={(e) => e.stopPropagation()}>
+    <div className="ht-overlay" onClick={onClose}>
+      <div className="ht-sheet !max-w-sm mx-4" onClick={(e) => e.stopPropagation()}>
         {/* 书签顶部装饰 */}
         <div className="h-1.5 rounded-full bg-indigo-500 mb-4" />
 
         <div className="text-center mb-4">
           <span className="text-5xl">🏆</span>
-          <h2 className="text-xl font-bold text-white mt-2">🎉 目标达成！</h2>
+          <h2 className="text-xl font-bold text-[var(--text)] mt-2">🎉 目标达成！</h2>
         </div>
 
-        <p className="text-center text-white/90 font-medium text-lg mb-4">
+        <p className="text-center text-[var(--text)] font-medium text-lg mb-4">
           {goal.emoji} {goal.name}
         </p>
 
         <div className="space-y-2 mb-4">
           <div className="flex justify-between text-sm">
-            <span className="text-white/50">完成进度</span>
-            <span className="text-white/90">{goal.targetValue} / {goal.targetValue} {goal.unit}</span>
+            <span className="text-[var(--muted)]">完成进度</span>
+            <span className="text-[var(--text-2)]">{goal.targetValue} / {goal.targetValue} {goal.unit}</span>
           </div>
           <div className="flex justify-between text-sm">
-            <span className="text-white/50">完成用时</span>
-            <span className="text-white/90">{durStr}</span>
+            <span className="text-[var(--muted)]">完成用时</span>
+            <span className="text-[var(--text-2)]">{durStr}</span>
           </div>
           <div className="flex justify-between text-sm">
-            <span className="text-white/50">完成时间</span>
-            <span className="text-white/90">{timeStr}</span>
+            <span className="text-[var(--muted)]">完成时间</span>
+            <span className="text-[var(--text-2)]">{timeStr}</span>
           </div>
           <div className="flex justify-between text-sm">
-            <span className="text-white/50">开始日期</span>
-            <span className="text-white/90">{formatDate(goal.startDate)}</span>
+            <span className="text-[var(--muted)]">开始日期</span>
+            <span className="text-[var(--text-2)]">{formatDate(goal.startDate)}</span>
           </div>
         </div>
 
         {/* 名人名言 */}
-        <div className="bg-white/10 dark:bg-white/5 rounded-xl p-3 mb-4 text-center">
+        <div className="bg-[var(--surface)] rounded-xl p-3 mb-4 text-center">
           <span className="text-indigo-400 text-2xl leading-none">"</span>
-          <p className="text-white/70 text-sm italic">{getRandomQuote()}</p>
+          <p className="text-[var(--text-2)] text-sm italic">{getRandomQuote()}</p>
         </div>
 
         <button

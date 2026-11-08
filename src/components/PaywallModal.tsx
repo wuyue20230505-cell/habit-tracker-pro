@@ -16,9 +16,9 @@ export default function PaywallModal({ open, reason, onClose }: Props) {
   if (payingPlan) {
     const plan = PRICING[payingPlan as keyof typeof PRICING];
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+      <div className="ht-overlay !items-center p-4" onClick={onClose}>
         <div
-          className="bg-white/15 dark:bg-black/20 backdrop-blur-md rounded-3xl p-6 max-w-sm w-full shadow-2xl text-center"
+          className="ht-sheet !max-w-sm text-center"
           onClick={(e) => e.stopPropagation()}
         >
           <span className="text-5xl block mb-4">🧾</span>
@@ -41,7 +41,7 @@ export default function PaywallModal({ open, reason, onClose }: Props) {
 
           <button
             onClick={onClose}
-            className="w-full py-3 rounded-2xl bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 font-medium hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors text-sm"
+            className="w-full py-3 rounded-2xl bg-[var(--surface)] text-[var(--text-2)] font-medium hover:bg-[var(--surface-2)] transition-colors text-sm"
           >
             稍后再确认
           </button>
@@ -51,9 +51,9 @@ export default function PaywallModal({ open, reason, onClose }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+    <div className="ht-overlay !items-center p-4" onClick={onClose}>
       <div
-        className="bg-white/15 dark:bg-black/20 backdrop-blur-md rounded-3xl p-6 max-w-sm w-full shadow-2xl text-center max-h-[90vh] overflow-y-auto"
+        className="ht-sheet !max-w-sm text-center"
         onClick={(e) => e.stopPropagation()}
       >
         <span className="text-5xl block mb-4">⭐</span>
@@ -69,12 +69,12 @@ export default function PaywallModal({ open, reason, onClose }: Props) {
               onClick={() => purchase(key as 'yearly' | 'lifetime')}
               className={`w-full py-3.5 px-4 rounded-2xl border-2 text-left flex items-center justify-between transition-all active:scale-[0.98] ${
                 key === 'lifetime'
-                  ? 'border-amber-400 bg-white/20 dark:bg-black/25 shadow-md'
+                  ? 'border-amber-400 bg-amber-50 dark:bg-amber-900/20 shadow-md'
                   : 'border-gray-200 dark:border-gray-600 hover:border-amber-300'
               }`}
             >
               <div>
-                <div className="font-bold text-white text-sm flex items-center gap-2">
+                <div className="font-bold text-[var(--text)] text-sm flex items-center gap-2">
                   {plan.label}
                   {key === 'lifetime' ? (
                     <span className="text-[10px] bg-red-400 text-white px-1.5 py-0.5 rounded-full">限时</span>
@@ -82,12 +82,12 @@ export default function PaywallModal({ open, reason, onClose }: Props) {
                     <span className="text-[10px] bg-amber-400 text-white px-1.5 py-0.5 rounded-full">优惠</span>
                   )}
                 </div>
-                <div className="text-[11px] text-white/50">
+                <div className="text-[11px] text-[var(--muted)]">
                   {plan.period === '年' ? '月均不到 ¥1' : '一次付费永久使用'}
                 </div>
               </div>
               <div className="text-right">
-                <span className="text-xs text-white/30 line-through mr-1">¥{(plan as any).originalPrice}</span>
+                <span className="text-xs text-[var(--muted-2)] line-through mr-1">¥{(plan as any).originalPrice}</span>
                 <span className="text-lg font-bold text-amber-400">¥{plan.price}</span>
               </div>
             </button>
@@ -100,7 +100,7 @@ export default function PaywallModal({ open, reason, onClose }: Props) {
 
         <button
           onClick={onClose}
-          className="w-full py-3 rounded-2xl bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 font-medium hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors text-sm"
+          className="w-full py-3 rounded-2xl bg-[var(--surface)] text-[var(--text-2)] font-medium hover:bg-[var(--surface-2)] transition-colors text-sm"
         >
           以后再说
         </button>

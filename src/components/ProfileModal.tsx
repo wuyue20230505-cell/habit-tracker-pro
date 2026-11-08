@@ -71,35 +71,35 @@ export default function ProfileModal({ user, isPro, onClose }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
-      <div className="bg-white/10 backdrop-blur-xl rounded-3xl p-6 max-w-sm w-full shadow-2xl" onClick={e => e.stopPropagation()}>
-        <h2 className="text-lg font-bold text-white mb-4 text-center drop-shadow">编辑资料</h2>
+    <div className="ht-overlay !items-center p-4" onClick={onClose}>
+      <div className="ht-sheet !max-w-sm" onClick={e => e.stopPropagation()}>
+        <h2 className="text-lg font-bold text-[var(--text)] mb-4 text-center drop-shadow">编辑资料</h2>
 
         {saved ? (
-          <p className="text-emerald-300 text-center py-8">✅ 已保存！</p>
+          <p className="text-emerald-600 dark:text-emerald-400 text-center py-8">✅ 已保存！</p>
         ) : !canEdit ? (
           <div className="text-center py-6">
-            <p className="text-amber-300 text-sm mb-3">免费用户只能修改一次</p>
-            <p className="text-white/40 text-xs mb-4">升级 Pro 可无限修改</p>
+            <p className="text-amber-600 dark:text-amber-400 text-sm mb-3">免费用户只能修改一次</p>
+            <p className="text-[var(--muted)] text-xs mb-4">升级 Pro 可无限修改</p>
             <button onClick={onClose}
-              className="w-full py-2.5 rounded-xl bg-white/10 text-white/60 text-sm">关闭</button>
+              className="w-full py-2.5 rounded-xl bg-[var(--surface)] text-[var(--text-2)] text-sm">关闭</button>
           </div>
         ) : (
           <>
             {/* 头像 — 同注册页 */}
-            <p className="text-xs text-white/40 mb-2">Q版卡通头像</p>
+            <p className="text-xs text-[var(--muted)] mb-2">Q版卡通头像</p>
             <div className="flex items-center gap-2 mb-2">
               <button type="button" onClick={() => setCartoonSeed(Math.random().toString(36).slice(2,8))}
-                className="text-xs px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-white/50">🎲 换一个</button>
+                className="text-xs px-2 py-1 rounded-lg bg-[var(--surface)] hover:bg-[var(--surface-2)] text-[var(--text-2)]">🎲 换一个</button>
               <button type="button" onClick={() => setCartoonStyle((cartoonStyle+1)%CARTOON_STYLES.length)}
-                className="text-xs px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-white/50">🎨 换风格</button>
+                className="text-xs px-2 py-1 rounded-lg bg-[var(--surface)] hover:bg-[var(--surface-2)] text-[var(--text-2)]">🎨 换风格</button>
             </div>
             <div className="flex gap-2 items-center mb-2" onClick={() => setAvatar(`https://api.dicebear.com/7.x/${CARTOON_STYLES[cartoonStyle]}/svg?seed=${cartoonSeed}`)}>
               <img src={`https://api.dicebear.com/7.x/${CARTOON_STYLES[cartoonStyle]}/svg?seed=${cartoonSeed}`}
                 className={`w-14 h-14 rounded-full border-2 ${avatar.includes('dicebear') ? 'border-indigo-400' : 'border-transparent'}`} />
-              <p className="text-[10px] text-white/30">点击选中</p>
+              <p className="text-[10px] text-[var(--muted-2)]">点击选中</p>
             </div>
-            <label className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs cursor-pointer bg-white/5 hover:bg-white/10 text-white/50 mb-3">
+            <label className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs cursor-pointer bg-[var(--surface)] hover:bg-[var(--surface-2)] text-[var(--text-2)] mb-3">
               📷 或自选图片
               <input type="file" accept="image/*" onChange={handleAvatarFile} className="hidden" />
             </label>
@@ -110,18 +110,18 @@ export default function ProfileModal({ user, isPro, onClose }: Props) {
             {/* 昵称 */}
             <input value={nickname} onChange={e => setNickname(e.target.value)}
               placeholder="输入昵称" maxLength={12}
-              className="w-full px-4 py-3 rounded-xl bg-white/10 text-white text-sm text-center mb-4 focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+              className="w-full px-4 py-3 rounded-xl ht-input !text-center mb-4 focus:outline-none focus:ring-2 focus:ring-indigo-400" />
 
-            {!isPro && <p className="text-[10px] text-white/30 text-center mb-3">免费用户剩余 {1 - editCount} 次修改机会</p>}
+            {!isPro && <p className="text-[10px] text-[var(--muted-2)] text-center mb-3">免费用户剩余 {1 - editCount} 次修改机会</p>}
 
             <button onClick={handleSave}
               className="w-full py-2.5 rounded-xl bg-indigo-500 text-white font-semibold text-sm hover:bg-indigo-600 mb-2">
               保存
             </button>
             <button onClick={onClose}
-              className="w-full py-2.5 rounded-xl bg-white/10 text-white/60 text-sm">取消</button>
+              className="w-full py-2.5 rounded-xl bg-[var(--surface)] text-[var(--text-2)] text-sm">取消</button>
             <button onClick={() => { signOut(); onClose(); }}
-              className="w-full py-2 mt-2 rounded-xl text-red-300/50 text-xs hover:text-red-300">退出登录</button>
+              className="w-full py-2 mt-2 rounded-xl text-red-400 text-xs hover:text-red-500">退出登录</button>
             {delStep === 'idle' && (
               <button onClick={() => setDelStep('confirm')}
                 className="w-full py-2 mt-1 rounded-xl text-red-400/50 text-xs hover:text-red-400">
@@ -142,13 +142,13 @@ export default function ProfileModal({ user, isPro, onClose }: Props) {
                       value={delInput}
                       onChange={e => setDelInput(e.target.value)}
                       placeholder={'输入"删除"以确认'}
-                      className="w-full px-3 py-2.5 rounded-xl bg-white/10 text-white text-sm text-center focus:outline-none focus:ring-2 focus:ring-red-400"
+                      className="w-full px-3 py-2.5 rounded-xl ht-input !text-center focus:outline-none focus:ring-2 focus:ring-red-400"
                     />
                     {delError && <p className="text-red-300 text-xs text-center">{delError}</p>}
                     <div className="flex gap-2">
                       <button
                         onClick={() => { setDelStep('idle'); setDelInput(''); setDelError(''); }}
-                        className="flex-1 py-2.5 rounded-xl bg-white/10 text-white/60 text-xs">
+                        className="flex-1 py-2.5 rounded-xl bg-[var(--surface)] text-[var(--text-2)] text-xs">
                         取消
                       </button>
                       <button
@@ -161,13 +161,13 @@ export default function ProfileModal({ user, isPro, onClose }: Props) {
                   </>
                 )}
                 {delStep === 'done' && (
-                  <p className="text-emerald-300 text-center text-sm py-4">✅ 账号已删除，感谢使用！</p>
+                  <p className="text-emerald-600 dark:text-emerald-400 text-center text-sm py-4">✅ 账号已删除，感谢使用！</p>
                 )}
                 {delStep === 'error' && (
                   <>
                     <p className="text-red-300 text-xs text-center">{delError}</p>
                     <button onClick={() => { setDelStep('confirm'); setDelError(''); }}
-                      className="w-full py-2.5 rounded-xl bg-white/10 text-white/60 text-xs">
+                      className="w-full py-2.5 rounded-xl bg-[var(--surface)] text-[var(--text-2)] text-xs">
                       重试
                     </button>
                   </>
