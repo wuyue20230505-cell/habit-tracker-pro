@@ -29,3 +29,10 @@ dist-ssr
 
 # Android 本机 SDK 路径配置（含本机绝对路径，勿提交）
 local.properties*
+
+# 签名文件与安装包（含私钥/密码或大文件，勿提交）
+*.keystore
+*.jks
+*.apk
+*.aab
+keystore.properties
