@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
+import { today } from '../utils/date';
 
 type Mode = 'work' | 'break';
 
@@ -24,7 +25,7 @@ export default function PomodoroPage() {
       usePomodoro: true,
       pomodoroMinutes: workDuration,
       breakMinutes: breakDuration,
-    }, new Date().toISOString().slice(0, 10));
+    }, today());
     navigate('/pomodoro-timer');
   };
 

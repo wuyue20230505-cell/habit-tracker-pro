@@ -5,6 +5,7 @@ import type { Habit } from '../types';
 import HabitForm from '../components/HabitForm';
 import EmptyState from '../components/EmptyState';
 import ConfirmDialog from '../components/ConfirmDialog';
+import { normalizeHabitColor } from '../utils/colors';
 
 export default function HabitsPage() {
   const { state, addHabit, dispatch } = useApp();
@@ -68,7 +69,7 @@ export default function HabitsPage() {
                 <div className="flex items-center gap-3">
                   <div
                     className="w-11 h-11 rounded-xl flex items-center justify-center text-xl shrink-0 overflow-hidden"
-                    style={{ background: 'var(--surface-2)' }}
+                    style={{ background: normalizeHabitColor(h.color) }}
                   >
                     {h.iconImage ? (
                       <img src={h.iconImage} className="w-full h-full object-cover" alt="" />

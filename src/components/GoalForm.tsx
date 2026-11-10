@@ -2,9 +2,16 @@
 
 import { useState, useEffect, useRef } from 'react';
 import EmojiPicker from './EmojiPicker';
+import DatePicker from './DatePicker';
 import { CATEGORY_COLORS } from '../utils/goals';
 import { fileToIconDataUrl } from '../utils/imageIcon';
 import { showToast } from '../utils/toast';
+import {
+  getExactAlarmSetting,
+  isNativeApp,
+  openExactAlarmSettings,
+  requestNotificationPermission,
+} from '../utils/notifications';
 import type { Goal, GoalCategory, GoalMode } from '../types';
 
 export interface GoalFormData {
@@ -16,6 +23,7 @@ export interface GoalFormData {
   unit: string;
   endDate?: string;
   mode: GoalMode;
+  remindEnabled?: boolean;
 }
 
 // 与小程序一致：分类跟着目标类型走
@@ -58,6 +66,8 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
   const [unit, setUnit] = useState('');
   const [useEndDate, setUseEndDate] = useState(false);
   const [endDate, setEndDate] = useState('');
+  const [remindEnabled, setRemindEnabled] = useState(false);
+  const [showEndPicker, setShowEndPicker] = useState(false);
   const [iconBusy, setIconBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -73,6 +83,7 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
       setIconImage(initial.iconImage || '');
       setUseEndDate(!!initial.endDate);
       setEndDate(initial.endDate || '');
+      setRemindEnabled(!!initial.remindEnabled);
     } else {
       setName('');
       setEmoji('📖');
@@ -83,6 +94,7 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
       setUnit('');
       setUseEndDate(false);
       setEndDate('');
+      setRemindEnabled(false);
     }
   }, [open, initial]);
 
@@ -129,6 +141,7 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
       unit: isStreak ? '天' : isQuota ? '次' : unit.trim(),
       endDate: (isQuota || useEndDate) && endDate ? endDate : undefined,
       mode,
+      remindEnabled: !!(isQuota || useEndDate) && endDate ? remindEnabled : false,
     });
   };
 
@@ -311,7 +324,12 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
               </div>
               <button
                 type="button"
-                onClick={() => !isQuota && setUseEndDate(!useEndDate)}
+                onClick={() => {
+                  if (isQuota) return;
+                  const next = !useEndDate;
+                  setUseEndDate(next);
+                  if (!next) setRemindEnabled(false);
+                }}
                 disabled={isQuota}
                 className={`relative w-12 h-7 rounded-full shrink-0 transition-colors ${
                   useEndDate || isQuota ? 'bg-indigo-500' : 'bg-gray-300 dark:bg-gray-600'
@@ -327,16 +345,65 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
 
             {(useEndDate || isQuota) && (
               <div className="mt-3">
-                <input
-                  type="date"
+                <button
+                  type="button"
+                  onClick={() => setShowEndPicker(true)}
+                  className="w-full ht-input flex items-center justify-between text-left"
+                >
+                  <span>{endDate || '选择截止日期'}</span>
+                  <span style={{ color: 'var(--muted)' }}>📅</span>
+                </button>
+                <DatePicker
+                  open={showEndPicker}
+                  title="截止日期"
                   value={endDate}
                   min={todayLocal()}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="w-full ht-input"
+                  onClose={() => setShowEndPicker(false)}
+                  onConfirm={(v) => {
+                    setEndDate(v);
+                    setShowEndPicker(false);
+                  }}
                 />
               </div>
             )}
           </div>
+
+          {/* 提醒：创建/编辑时直接选，不用建完再进详情页开 */}
+          {(useEndDate || isQuota) && endDate && (
+            <div className="bg-[var(--surface)] rounded-xl p-4 flex items-center gap-3">
+              <div className="flex-1">
+                <span className="text-sm font-medium text-[var(--text)]">⏰ 截止前一天提醒</span>
+                <p className="text-xs text-[var(--muted)] mt-0.5">前一天 20:00 系统通知</p>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  const next = !remindEnabled;
+                  if (next && isNativeApp()) {
+                    const ok = await requestNotificationPermission();
+                    if (!ok) {
+                      showToast('通知权限没开，到点不会响；请到系统设置里允许通知');
+                      return;
+                    }
+                    if (!(await getExactAlarmSetting())) {
+                      showToast('还要允许「闹钟和提醒」，通知才能准点');
+                      openExactAlarmSettings();
+                    }
+                  }
+                  setRemindEnabled(next);
+                }}
+                className={`relative w-12 h-7 rounded-full shrink-0 transition-colors ${
+                  remindEnabled ? 'bg-indigo-500' : 'bg-[var(--surface-2)]'
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 w-6 h-6 rounded-full bg-white shadow transition-all ${
+                    remindEnabled ? 'left-5' : 'left-0.5'
+                  }`}
+                />
+              </button>
+            </div>
+          )}
 
           {/* 操作按钮 */}
           <div className="flex gap-3 pt-2">

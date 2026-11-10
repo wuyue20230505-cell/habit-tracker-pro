@@ -1,23 +1,68 @@
-// 统计页：与小程序同结构（概览 / 本周战报 / 成就 / 习惯明细），
-// App 独有图表收进「更多数据」折叠区。
+// 统计页：与小程序同结构（概览 / 本周战报 / 成就 / 四张图表 / 习惯明细）
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
-import OverviewCards from '../components/OverviewCards';
-import TrendChart from '../components/TrendChart';
-import WeeklyChart from '../components/WeeklyChart';
-import MonthlyHeatmap from '../components/MonthlyHeatmap';
-import YearlyChart from '../components/YearlyChart';
-import HabitBreakdown from '../components/HabitBreakdown';
 import BackupPanel from '../components/BackupPanel';
+import MiniTrendChart from '../components/MiniTrendChart';
+import MiniBars from '../components/MiniBars';
 import { formatLocalDate, getWeekStart, shiftDate, today } from '../utils/date';
 import { calcStreak, buildSkipPredicate } from '../utils/streak';
 import { goalMet } from '../utils/goals';
 
+/** 图表标题 + 左右翻页箭头（与小程序一致：▶ 更新，◀ 更早） */
+function ChartHead({
+  title,
+  offset,
+  onOffset,
+}: {
+  title: string;
+  offset: number;
+  onOffset: (n: number) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between mb-2 mt-1">
+      <h2 className="text-sm font-semibold" style={{ color: 'var(--muted)' }}>{title}</h2>
+      <div className="flex items-center gap-2">
+        <button
+          onClick={() => onOffset(Math.max(0, offset - 1))}
+          disabled={offset === 0}
+          className="text-xs px-1.5 py-0.5"
+          style={{ color: offset === 0 ? 'var(--muted-2)' : 'var(--accent)' }}
+          aria-label="更新的时段"
+        >
+          ▶
+        </button>
+        <button
+          onClick={() => onOffset(offset + 1)}
+          className="text-xs px-1.5 py-0.5"
+          style={{ color: 'var(--accent)' }}
+          aria-label="更早的时段"
+        >
+          ◀
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function StatsPage() {
   const { state } = useApp();
-  const [habitId, setHabitId] = useState<string>('');
-  const [year, setYear] = useState(new Date().getFullYear());
+  const navigate = useNavigate();
+  const [checkinTrendOffset, setCheckinTrendOffset] = useState(0);
+  const [checkinYearOffset, setCheckinYearOffset] = useState(0);
+  const [pomoTrendOffset, setPomoTrendOffset] = useState(0);
+  const [pomoYearOffset, setPomoYearOffset] = useState(0);
+  const touchStartX = useRef(0);
+
+  const swipeHandlers = (offset: number, setOffset: (v: number) => void) => ({
+    onTouchStart: (e: React.TouchEvent) => { touchStartX.current = e.touches[0].clientX; },
+    onTouchEnd: (e: React.TouchEvent) => {
+      const dx = e.changedTouches[0].clientX - touchStartX.current;
+      if (dx > 50) setOffset(Math.max(0, offset - 1));
+      else if (dx < -50) setOffset(offset + 1);
+    },
+  });
 
   const activeHabits = state.habits.filter((h) => !h.archived);
   const todayStr = today();
@@ -123,7 +168,7 @@ export default function StatsPage() {
   }, [state.checkins, activeHabits, weekStart, weekEnd, todayStr]);
 
   const maxStreak = activeHabits.reduce(
-    (m, h) => Math.max(m, calcStreak(state.checkins, h.id, todayStr, buildSkipPredicate(h))),
+    (m, h) => Math.max(m, calcStreak(state.checkins, h.id, todayStr, buildSkipPredicate(h), h.dailyGoal ?? 1)),
     0
   );
 
@@ -136,6 +181,59 @@ export default function StatsPage() {
     { id: 'goal1', icon: '🎯', name: '目标达成', desc: '完成 1 个目标', earned: goalsMetCount >= 1 },
   ];
 
+  // ====== 四张图表（与小程序同口径） ======
+  const checkinByDate = useMemo(() => {
+    const m = new Map<string, number>();
+    state.checkins.forEach((c) => m.set(c.date, (m.get(c.date) || 0) + 1));
+    return m;
+  }, [state.checkins]);
+
+  const pomoByDate = useMemo(() => {
+    const m = new Map<string, number>();
+    (state.pomodoroRecords || []).forEach((r) => m.set(r.date, (m.get(r.date) || 0) + r.minutes));
+    return m;
+  }, [state.pomodoroRecords]);
+
+  const trend30 = useMemo(() => {
+    return Array.from({ length: 30 }, (_, i) => {
+      const ds = shiftDate(todayStr, -(29 - i) - checkinTrendOffset * 30);
+      return {
+        label: `${Number(ds.slice(5, 7))}/${Number(ds.slice(8, 10))}`,
+        value: checkinByDate.get(ds) || 0,
+      };
+    });
+  }, [checkinByDate, checkinTrendOffset, todayStr]);
+
+  const yearBars = useMemo(() => {
+    const yr = new Date().getFullYear() - checkinYearOffset;
+    return Array.from({ length: 12 }, (_, i) => {
+      const prefix = `${yr}-${String(i + 1).padStart(2, '0')}`;
+      let value = 0;
+      checkinByDate.forEach((n, d) => { if (d.startsWith(prefix)) value += n; });
+      return { label: `${i + 1}月`, value };
+    });
+  }, [checkinByDate, checkinYearOffset]);
+
+  const pomoTrend30 = useMemo(() => {
+    return Array.from({ length: 30 }, (_, i) => {
+      const ds = shiftDate(todayStr, -(29 - i) - pomoTrendOffset * 30);
+      return {
+        label: `${Number(ds.slice(5, 7))}/${Number(ds.slice(8, 10))}`,
+        value: pomoByDate.get(ds) || 0,
+      };
+    });
+  }, [pomoByDate, pomoTrendOffset, todayStr]);
+
+  const pomoYearBars = useMemo(() => {
+    const yr = new Date().getFullYear() - pomoYearOffset;
+    return Array.from({ length: 12 }, (_, i) => {
+      const prefix = `${yr}-${String(i + 1).padStart(2, '0')}`;
+      let value = 0;
+      pomoByDate.forEach((n, d) => { if (d.startsWith(prefix)) value += n; });
+      return { label: `${i + 1}月`, value };
+    });
+  }, [pomoByDate, pomoYearOffset]);
+
   const habitStats = activeHabits.map((h) => {
     const checkins = state.checkins.filter((c) => c.habitId === h.id);
     const byDate = new Map<string, number>();
@@ -146,7 +244,7 @@ export default function StatsPage() {
     const total = [...byDate.values()].reduce((s, cnt) => s + Math.min(cnt, cap), 0);
     const weekCount = [...byDate.entries()].filter(([d]) => d >= weekStart && d <= weekEnd)
       .reduce((sum, [, cnt]) => sum + Math.min(cnt, cap), 0);
-    const streak = calcStreak(state.checkins, h.id, todayStr, buildSkipPredicate(h));
+    const streak = calcStreak(state.checkins, h.id, todayStr, buildSkipPredicate(h), h.dailyGoal ?? 1);
     return { habit: h, weekCount, monthCount, total, streak };
   });
 
@@ -160,9 +258,23 @@ export default function StatsPage() {
   return (
     <div className="ht-page">
       <div className="ht-wrap">
-        <div className="flex items-center gap-3 mb-4">
-          <h1 className="ht-title flex-1">数据统计</h1>
-          <span className="ht-sub">你的打卡数据总览</span>
+        <div className="flex items-center justify-between mb-4">
+          <h1 className="ht-title">数据统计</h1>
+          <button
+            onClick={() => navigate('/leaderboard')}
+            className="flex items-center gap-2 rounded-2xl px-3 py-2 text-white active:scale-95 transition-transform shrink-0"
+            style={{
+              background: 'linear-gradient(135deg,#fbbf24,#f59e0b)',
+              boxShadow: '0 3px 10px rgba(245,158,11,.3)',
+            }}
+            title="排行榜"
+          >
+            <span className="text-xl leading-none">🏆</span>
+            <span className="text-left leading-tight">
+              <span className="block text-[13px] font-bold">排行榜</span>
+              <span className="block text-[9px] opacity-90">看看你排第几</span>
+            </span>
+          </button>
         </div>
 
         <div className="mb-3">
@@ -227,6 +339,46 @@ export default function StatsPage() {
           ))}
         </div>
 
+        {/* 近 30 天打卡趋势 */}
+        <ChartHead
+          title="近 30 天打卡趋势"
+          offset={checkinTrendOffset}
+          onOffset={setCheckinTrendOffset}
+        />
+        <div className="ht-card px-2 py-3 mb-4" {...swipeHandlers(checkinTrendOffset, setCheckinTrendOffset)}>
+          <MiniTrendChart data={trend30} color="#6366f1" unit="次" minStep={1} />
+        </div>
+
+        {/* 年度打卡柱状图 */}
+        <ChartHead
+          title={`${new Date().getFullYear() - checkinYearOffset} 年打卡统计`}
+          offset={checkinYearOffset}
+          onOffset={setCheckinYearOffset}
+        />
+        <div className="ht-card px-2 py-3 mb-4" {...swipeHandlers(checkinYearOffset, setCheckinYearOffset)}>
+          <MiniBars data={yearBars} variant="checkin" />
+        </div>
+
+        {/* 近 30 天专注趋势 */}
+        <ChartHead
+          title="近 30 天专注趋势"
+          offset={pomoTrendOffset}
+          onOffset={setPomoTrendOffset}
+        />
+        <div className="ht-card px-2 py-3 mb-4" {...swipeHandlers(pomoTrendOffset, setPomoTrendOffset)}>
+          <MiniTrendChart data={pomoTrend30} color="#10b981" unit="分钟" minStep={5} />
+        </div>
+
+        {/* 年度专注柱状图 */}
+        <ChartHead
+          title={`${new Date().getFullYear() - pomoYearOffset} 年专注统计`}
+          offset={pomoYearOffset}
+          onOffset={setPomoYearOffset}
+        />
+        <div className="ht-card px-2 py-3 mb-4" {...swipeHandlers(pomoYearOffset, setPomoYearOffset)}>
+          <MiniBars data={pomoYearBars} variant="pomo" />
+        </div>
+
         {/* 习惯明细 */}
         <h2 className="text-sm font-semibold mb-2" style={{ color: 'var(--text)' }}>习惯明细</h2>
         {habitStats.length === 0 ? (
@@ -258,49 +410,6 @@ export default function StatsPage() {
             ))}
           </div>
         )}
-
-        {/* App 独有图表：默认折叠 */}
-        <details className="ht-card p-4">
-          <summary className="text-sm font-semibold cursor-pointer select-none" style={{ color: 'var(--text)' }}>
-            更多数据（图表）
-          </summary>
-          <div className="mt-4 space-y-4">
-            <select
-              value={habitId}
-              onChange={(e) => setHabitId(e.target.value)}
-              className="ht-input"
-            >
-              <option value="">全部习惯</option>
-              {activeHabits.map((h) => (
-                <option key={h.id} value={h.id}>{h.emoji} {h.name}</option>
-              ))}
-            </select>
-
-            <OverviewCards
-              habits={state.habits}
-              checkins={state.checkins}
-              pomodoroRecords={state.pomodoroRecords}
-              habitId={habitId || undefined}
-            />
-
-            {!habitId && <HabitBreakdown habits={state.habits} checkins={state.checkins} />}
-
-            <TrendChart checkins={state.checkins} habitId={habitId || undefined} days={30} />
-            <WeeklyChart checkins={state.checkins} habitId={habitId || undefined} />
-            <MonthlyHeatmap
-              checkins={state.checkins}
-              habitId={habitId || undefined}
-              year={new Date().getFullYear()}
-              month={new Date().getMonth()}
-            />
-            <YearlyChart
-              checkins={state.checkins}
-              habitId={habitId || undefined}
-              year={year}
-              onYearChange={setYear}
-            />
-          </div>
-        </details>
       </div>
     </div>
   );

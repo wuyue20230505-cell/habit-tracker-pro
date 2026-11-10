@@ -8,7 +8,7 @@ import PomodoroOverlay from './PomodoroOverlay';
 import ShareModal from './ShareModal';
 import { isTomorrow } from '../utils/countdown';
 
-// 与小程序一致的 5 个 tab；排行/登录/分享/反馈放在顶栏
+// 与小程序一致的 5 个 tab；顶栏只留分享/反馈/登录，排行入口在统计页右上角
 const TABS = [
   { to: '/checkin', label: '打卡', icon: '✅' },
   { to: '/habits', label: '习惯', icon: '📋' },
@@ -32,25 +32,13 @@ export default function Layout() {
 
   return (
     <div className="min-h-dvh flex flex-col" style={{ background: 'var(--bg)' }}>
-      {/* 顶栏：排行 / 分享 / 反馈 / 登录 */}
+      {/* 顶栏：分享 / 反馈 / 登录（排行已移到统计页右上角） */}
       <div
         className="sticky top-0 z-30"
         style={{ background: 'var(--card)', borderBottom: '1px solid var(--border)' }}
       >
-        <div className="max-w-lg mx-auto flex items-center justify-between px-3 h-12">
-          <button onClick={() => navigate('/checkin')} className="flex items-center gap-1.5">
-            <span className="text-lg">✅</span>
-            <span className="text-sm font-bold" style={{ color: 'var(--text)' }}>打卡番茄钟</span>
-          </button>
-
+        <div className="max-w-lg mx-auto flex items-center justify-end px-3 h-12">
           <div className="flex items-center gap-1">
-            <button
-              onClick={() => navigate('/leaderboard')}
-              className="ht-btn !px-2 !py-1 !text-[11px]"
-              title="排行榜"
-            >
-              🏆 排行
-            </button>
             <button onClick={() => setShowShare(true)} className="ht-btn !px-2 !py-1 !text-[11px]" title="分享">
               📤 分享
             </button>

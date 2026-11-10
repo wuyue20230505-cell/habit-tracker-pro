@@ -49,6 +49,8 @@ export interface ActivePomodoro {
   isBreak: boolean;
   phaseStartedAt: number;
   goalId?: string;
+  /** 启动时所在的打卡日期（翻到过去日期启动番茄钟时，完成要记回那一天） */
+  date?: string;
 }
 
 export interface PomodoroRecord {

@@ -20,6 +20,7 @@ import type {
   HabitReminder,
   PomodoroRecord,
 } from '../types';
+import { normalizeHabitColor } from './colors';
 
 export const STATE_VERSION = 1;
 export const EXPORT_FORMAT = 'habit-tracker-backup';
@@ -151,12 +152,19 @@ function normalizeHabit(v: unknown): Habit | null {
     ? (frequency.type === 'daily' ? frequency.count : undefined)
     : Math.max(1, num(dailyGoalRaw, 1));
 
+  // 小程序只有一个 excludeHolidays，且它的 isHoliday() 已含周末；
+  // App 拆成两个字段，导入时必须把周末补上，否则连续天数会在周末断掉。
+  const excludeHolidays = v.excludeHolidays !== undefined ? bool(v.excludeHolidays) : undefined;
+  const excludeWeekends = v.excludeWeekends !== undefined
+    ? bool(v.excludeWeekends)
+    : (excludeHolidays === true ? true : undefined);
+
   return {
     id,
     name: name || '未命名习惯',
     emoji: str(v.emoji, '✅'),
     ...(str(v.iconImage) ? { iconImage: str(v.iconImage) } : {}),
-    color: str(v.color, '#6366f1'),
+    color: normalizeHabitColor(v.color),
     frequency,
     createdAt: str(v.createdAt, new Date().toISOString()),
     archived: bool(v.archived),
@@ -167,8 +175,8 @@ function normalizeHabit(v: unknown): Habit | null {
     ...(str(v.unit) ? { unit: str(v.unit) } : {}),
     ...(v.amountPerCheckin !== undefined ? { amountPerCheckin: Math.max(1, num(v.amountPerCheckin, 1)) } : {}),
     ...(normalizeReminder(v.reminder) ? { reminder: normalizeReminder(v.reminder) } : {}),
-    ...(v.excludeHolidays !== undefined ? { excludeHolidays: bool(v.excludeHolidays) } : {}),
-    ...(v.excludeWeekends !== undefined ? { excludeWeekends: bool(v.excludeWeekends) } : {}),
+    ...(excludeHolidays !== undefined ? { excludeHolidays } : {}),
+    ...(excludeWeekends !== undefined ? { excludeWeekends } : {}),
     ...(str(v.legacyId) ? { legacyId: str(v.legacyId) } : {}),
   };
 }
@@ -389,12 +397,17 @@ export function buildExportState(state: AppState): AppState {
   }
   out.deletedHabitIds = out.deletedHabitIds.map((id) => habitExportId.get(id) || id);
 
-  // 小程序：daily 的 count 等价于 App 的 dailyGoal；两边都写，互相都认
+  // 小程序：daily 的 count 等价于 App 的 dailyGoal；两边都写，互相都认。
+  // 小程序只认一个 excludeHolidays，App 的 skipWeekends 也并进去（它的 isHoliday 含周末）。
   out.habits = out.habits.map((h) => {
+    const merged = {
+      ...h,
+      ...(h.excludeHolidays || h.excludeWeekends ? { excludeHolidays: true } : {}),
+    };
     if (h.frequency.type === 'daily' && h.dailyGoal && h.dailyGoal > 1) {
-      return { ...h, frequency: { ...h.frequency, count: h.dailyGoal } };
+      return { ...merged, frequency: { ...h.frequency, count: h.dailyGoal } };
     }
-    return h;
+    return merged;
   });
 
   // 倒数日：小程序只认 excludeHolidays；App 的 skipHolidays 同步过去

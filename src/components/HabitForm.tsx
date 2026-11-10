@@ -10,13 +10,10 @@ import {
   requestNotificationPermission,
 } from '../utils/notifications';
 import { showToast } from '../utils/toast';
+import { HABIT_COLORS, normalizeHabitColor } from '../utils/colors';
 
-const COLORS = [
-  'bg-indigo-500', 'bg-blue-500', 'bg-cyan-500', 'bg-teal-500',
-  'bg-emerald-500', 'bg-green-500', 'bg-lime-500', 'bg-amber-500',
-  'bg-orange-500', 'bg-red-500', 'bg-rose-500', 'bg-pink-500',
-  'bg-violet-500', 'bg-purple-500', 'bg-fuchsia-500', 'bg-slate-500',
-];
+// 与小程序共用同一套 hex 色值；旧数据里的 Tailwind 类名由 normalizeHabitColor 转换
+const COLORS = HABIT_COLORS;
 
 interface Props {
   open: boolean;
@@ -60,7 +57,7 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
     if (habit) {
       setName(habit.name);
       setEmoji(habit.emoji);
-      setColor(habit.color);
+      setColor(normalizeHabitColor(habit.color));
       setFrequency(habit.frequency);
       setUsePomodoro(habit.usePomodoro ?? false);
       setPomodoroMinutes(habit.pomodoroMinutes ?? 25);
@@ -204,9 +201,11 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
                   key={c}
                   type="button"
                   onClick={() => setColor(c)}
-                  className={`w-8 h-8 rounded-full ${c} transition-all ${
+                  className={`w-8 h-8 rounded-full transition-all ${
                     color === c ? 'ring-2 ring-offset-2 ring-gray-400 scale-110' : ''
                   }`}
+                  style={{ background: c }}
+                  aria-label={`颜色 ${c}`}
                 />
               ))}
             </div>

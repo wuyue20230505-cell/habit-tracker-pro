@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import type { Habit, Checkin } from '../types';
+import { formatLocalDate, getWeekStart, today } from './date';
 
 // ── 计算连续打卡天数 ──────────────────────────────
 function calcStreak(checkins: Checkin[], habitId?: string): number {
@@ -11,8 +12,8 @@ function calcStreak(checkins: Checkin[], habitId?: string): number {
   if (unique.length === 0) return 0;
 
   let streak = 0;
-  const today = new Date().toISOString().slice(0, 10);
-  let expected = new Date(today + 'T00:00:00');
+  const todayStr = today();
+  let expected = new Date(todayStr + 'T00:00:00');
 
   for (const d of unique) {
     const actual = new Date(d + 'T00:00:00');
@@ -61,21 +62,17 @@ function calcLongestStreak(checkins: Checkin[], habitId?: string): number {
 
 // ── 今日 / 本周 / 本月打卡数 ──────────────────────
 function thisDayCount(checkins: Checkin[]): number {
-  const today = new Date().toISOString().slice(0, 10);
-  return checkins.filter(c => c.date === today).length;
+  const todayStr = today();
+  return checkins.filter(c => c.date === todayStr).length;
 }
 
 function thisWeekCount(checkins: Checkin[]): number {
-  const now = new Date();
-  const day = now.getDay();
-  const monday = new Date(now);
-  monday.setDate(now.getDate() - (day === 0 ? 6 : day - 1));
-  const mondayStr = monday.toISOString().slice(0, 10);
+  const mondayStr = formatLocalDate(getWeekStart(new Date()));
   return checkins.filter((c) => c.date >= mondayStr).length;
 }
 
 function thisMonthCount(checkins: Checkin[]): number {
-  const prefix = new Date().toISOString().slice(0, 7); // "2026-07"
+  const prefix = today().slice(0, 7); // "2026-07"
   return checkins.filter((c) => c.date.startsWith(prefix)).length;
 }
 
@@ -106,9 +103,9 @@ export async function syncToLeaderboard(
   const newLongest = Math.max(prevLongest, calcLongestStreak(checkins));
 
   // 专注时长统计
-  const todayStr = new Date().toISOString().slice(0, 10);
-  const weekStart = (() => { const d=new Date(); d.setDate(d.getDate()-(d.getDay()||7)+1); return d.toISOString().slice(0,10); })();
-  const monthStart = new Date().toISOString().slice(0, 7);
+  const todayStr = today();
+  const weekStart = formatLocalDate(getWeekStart(new Date()));
+  const monthStart = todayStr.slice(0, 7);
   const totalPomodoro = pomodoroRecords.reduce((s,r)=>s+r.minutes,0);
   const dailyPomodoro = pomodoroRecords.filter(r=>r.date===todayStr).reduce((s,r)=>s+r.minutes,0);
   const weeklyPomodoro = pomodoroRecords.filter(r=>r.date>=weekStart).reduce((s,r)=>s+r.minutes,0);
@@ -172,15 +169,11 @@ function getPeriodStart(rankBy: RankBy): string | null {
   const now = new Date();
   switch (rankBy) {
     case 'daily_pomodoro':   // 今日 0 点
-      return now.toISOString().slice(0, 10);
-    case 'weekly_pomodoro': { // 本周一
-      const day = now.getDay();
-      const mon = new Date(now);
-      mon.setDate(now.getDate() - (day === 0 ? 6 : day - 1));
-      return mon.toISOString().slice(0, 10);
-    }
+      return today();
+    case 'weekly_pomodoro':  // 本周一
+      return formatLocalDate(getWeekStart(now));
     case 'monthly_pomodoro': // 本月 1 号
-      return now.toISOString().slice(0, 7) + '-01';
+      return today().slice(0, 7) + '-01';
     default:                 // total — 永不重置
       return null;
   }

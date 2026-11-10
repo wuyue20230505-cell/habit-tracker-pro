@@ -10,7 +10,6 @@ import WelcomePage from './pages/WelcomePage';
 import AuthPage from './pages/AuthPage';
 import TodayPage from './pages/TodayPage';
 import HabitsPage from './pages/HabitsPage';
-import HistoryPage from './pages/HistoryPage';
 import StatsPage from './pages/StatsPage';
 import PomodoroPage from './pages/PomodoroPage';
 import PomodoroTimerPage from './pages/PomodoroTimerPage';
@@ -66,7 +65,6 @@ function AppContent() {
               <Route path="countdowns/:id" element={<CountdownDetailPage />} />
               <Route path="pomodoro" element={<PomodoroPage />} />
               <Route path="habits" element={<HabitsPage />} />
-              <Route path="history" element={<HistoryPage />} />
               <Route path="stats" element={<StatsPage />} />
               <Route path="leaderboard" element={<LeaderboardPage />} />
               <Route path="feedback" element={<FeedbackPage />} />

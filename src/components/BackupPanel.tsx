@@ -10,6 +10,8 @@ import {
   type ParsedBackup,
 } from '../utils/migration';
 import { showToast } from '../utils/toast';
+import { today } from '../utils/date';
+import { goalCurrentValue, goalMet, goalModeLabel, goalUnit } from '../utils/goals';
 
 type Sheet = 'none' | 'export' | 'import' | 'mode';
 
@@ -75,7 +77,7 @@ export default function BackupPanel() {
       // 优先分享 .json 文件：微信里能直接存成文件，数据量大也不会被截断
       const file = new File(
         [text],
-        `habit-backup-${new Date().toISOString().slice(0, 10)}.json`,
+        `habit-backup-${today()}.json`,
         { type: 'application/json' },
       );
       const fileData = { title: '打卡番茄钟备份', files: [file] };
@@ -94,7 +96,7 @@ export default function BackupPanel() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `habit-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `habit-backup-${today()}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -158,6 +160,65 @@ export default function BackupPanel() {
     showToast('已恢复自动备份');
   };
 
+  // 导出 CSV（Excel 可直接打开；加 BOM 防中文乱码，格式与小程序一致）
+  const exportCsv = async () => {
+    const rows: string[] = ['日期,习惯,次数'];
+    const counts = new Map<string, number>();
+    const habitNames = new Map(state.habits.map((h) => [h.id, h.name]));
+    state.checkins.forEach((c) => {
+      const key = `${c.date}__${habitNames.get(c.habitId) || c.habitId}`;
+      counts.set(key, (counts.get(key) || 0) + 1);
+    });
+    [...counts.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .forEach(([key, n]) => {
+        const sep = key.indexOf('__');
+        const d = key.slice(0, sep);
+        const name = key.slice(sep + 2);
+        rows.push(`${d},${name.replace(/,/g, '，')},${n}`);
+      });
+
+    rows.push('');
+    rows.push('目标,类型,状态,当前,目标值,单位,开始,结束');
+    state.goals.forEach((g) => {
+      rows.push([
+        g.name.replace(/,/g, '，'),
+        goalModeLabel(g),
+        g.status === 'completed' ? (goalMet(g) ? '已达成' : '未达标') : g.status === 'active' ? '进行中' : '已放弃',
+        goalCurrentValue(g),
+        g.targetValue,
+        goalUnit(g),
+        g.startDate,
+        g.endDate || '',
+      ].join(','));
+    });
+
+    const csv = '﻿' + rows.join('\n');
+    const fileName = `habit-export-${today()}.csv`;
+    const nav = navigator as Navigator & {
+      share?: (data: any) => Promise<void>;
+      canShare?: (data: any) => boolean;
+    };
+    const shareData = { title: '打卡记录 CSV', files: [new File([csv], fileName, { type: 'text/csv;charset=utf-8' })] };
+    if (nav.canShare?.(shareData)) {
+      try {
+        await nav.share!(shareData);
+        return;
+      } catch {
+        /* 用户取消或分享失败 → 继续走下载 */
+      }
+    }
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('CSV 已导出');
+  };
+
   return (
     <>
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4">
@@ -188,8 +249,14 @@ export default function BackupPanel() {
             恢复自动备份
           </button>
           <button
-            onClick={() => showToast('小程序里点「统计 → 导出数据」生成备份，再回 App 导入')}
+            onClick={exportCsv}
             className="rounded-xl bg-[var(--surface)] text-[var(--text-2)] border border-[var(--border)] text-xs font-medium py-2"
+          >
+            导出 CSV
+          </button>
+          <button
+            onClick={() => showToast('小程序里点「统计 → 导出数据」生成备份，再回 App 导入')}
+            className="col-span-2 rounded-xl bg-[var(--surface)] text-[var(--text-2)] border border-[var(--border)] text-xs font-medium py-2"
           >
             怎么从小程序迁？
           </button>

@@ -1,4 +1,5 @@
 import type { Checkin } from '../types';
+import { today } from './date';
 import { isStatutoryHoliday, isWeekendRest } from './holidays';
 
 /** 跳过日判断：返回 true 表示该日不要求打卡、不中断连续 */
@@ -25,18 +26,29 @@ export function calcStreak(
   checkins: Checkin[],
   habitId: string,
   fromDate: string,
-  isSkippedDay?: SkipDayPredicate
+  isSkippedDay?: SkipDayPredicate,
+  dailyGoal = 1
 ): number {
-  const dates = new Set(
-    checkins.filter((c) => c.habitId === habitId).map((c) => c.date)
-  );
+  const goal = Math.max(1, dailyGoal);
+  const counts = new Map<string, number>();
+  checkins
+    .filter((c) => c.habitId === habitId)
+    .forEach((c) => counts.set(c.date, (counts.get(c.date) || 0) + 1));
+  const isMet = (ds: string) => (counts.get(ds) || 0) >= goal;
 
   let streak = 0;
   const d = new Date(fromDate + 'T00:00:00Z'); // 与打卡日期的 UTC 表示对齐（避免东八区差一天）
 
-  while (true) {
+  // 今天还没打满 → 从昨天开始数。否则每天 0 点后、打卡前连续天数会显示 0。
+  if (fromDate === today() && !isMet(fromDate)) {
+    d.setUTCDate(d.getUTCDate() - 1);
+  }
+
+  let guard = 0;
+  while (guard++ < 10000) {
     const ds = fmtUTC(d);
-    if (dates.has(ds)) {
+    // 一天必须打满 dailyGoal 次才算完成（与小程序 calcStreak 一致）
+    if (isMet(ds)) {
       streak++;
       d.setUTCDate(d.getUTCDate() - 1);
       continue;
@@ -55,11 +67,18 @@ export function calcStreak(
 export function calcLongestStreak(
   checkins: Checkin[],
   habitId: string,
-  isSkippedDay?: SkipDayPredicate
+  isSkippedDay?: SkipDayPredicate,
+  dailyGoal = 1
 ): number {
-  const dates = [...new Set(
-    checkins.filter((c) => c.habitId === habitId).map((c) => c.date)
-  )].sort();
+  const goal = Math.max(1, dailyGoal);
+  const counts = new Map<string, number>();
+  checkins
+    .filter((c) => c.habitId === habitId)
+    .forEach((c) => counts.set(c.date, (counts.get(c.date) || 0) + 1));
+  const dates = [...counts.entries()]
+    .filter(([, n]) => n >= goal)
+    .map(([d]) => d)
+    .sort();
 
   if (dates.length === 0) return 0;
 

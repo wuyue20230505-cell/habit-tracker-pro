@@ -1,4 +1,4 @@
-// ── 音频引擎 v4：火燃声 + 海浪 + 上传真实音频（卡农/婚礼/music.1-3）──
+// ── 音频引擎 v5：内置音效 + 上传音频 + 小程序 6 首（public/weapp-music）──
 
 let ctx: AudioContext | null = null;
 let masterGain: GainNode | null = null;
@@ -86,7 +86,27 @@ function playBuiltinFile(src: string) {
 }
 
 // ── Public API ──
-export type SoundscapeType = 'fire' | 'ocean' | 'canon' | 'mariage' | 'fivehundred' | 'fate' | 'rain2' | 'hometown' | 'pipa' | 'slot0' | 'slot1' | 'slot2' | 'slot3' | 'slot4' | 'slot5' | 'slot6' | 'slot7' | 'none';
+export type SoundscapeType = 'fire' | 'ocean' | 'canon' | 'mariage' | 'fivehundred' | 'fate' | 'rain2' | 'hometown' | 'pipa' | 'weapp-bird' | 'weapp-rain' | 'weapp-ocean' | 'weapp-fire' | 'weapp-peaceful' | 'weapp-symphony' | 'slot0' | 'slot1' | 'slot2' | 'slot3' | 'slot4' | 'slot5' | 'slot6' | 'slot7' | 'none';
+
+// 内置音频文件：新增一首只需在这里加一行
+const BUILTIN_FILES: Partial<Record<SoundscapeType, string>> = {
+  fire: '/rain.mp3',
+  ocean: '/ocean.mp3',
+  canon: '/canon.mp3',
+  mariage: '/mariage.mp3',
+  fivehundred: '/fivehundred.mp3',
+  fate: '/fate.mp3',
+  rain2: '/rain2.mp3',
+  hometown: '/hometown.mp3',
+  pipa: '/pipa.mp3',
+  // 小程序 6 首：原文件放进子目录，避免和 App 已有的 rain/ocean 同名覆盖
+  'weapp-bird': '/weapp-music/bird.mp3',
+  'weapp-rain': '/weapp-music/rain.mp3',
+  'weapp-ocean': '/weapp-music/ocean.mp3',
+  'weapp-fire': '/weapp-music/fire.mp3',
+  'weapp-peaceful': '/weapp-music/peaceful.mp3',
+  'weapp-symphony': '/weapp-music/symphony.mp3',
+};
 
 export function getPlayingState(): boolean { return isPlaying; }
 export function getSoundscapeType(): SoundscapeType { return currentType; }
@@ -121,25 +141,8 @@ export function startSoundscape(type: SoundscapeType): void {
 
   currentType = type; isPlaying = true; currentFileName = '';
 
-  if (type === 'fire') {
-    playBuiltinFile('/rain.mp3');
-  } else if (type === 'ocean') {
-    playBuiltinFile('/ocean.mp3');
-  } else if (type === 'canon') {
-    playBuiltinFile('/canon.mp3');
-  } else if (type === 'mariage') {
-    playBuiltinFile('/mariage.mp3');
-  } else if (type === 'fivehundred') {
-    playBuiltinFile('/fivehundred.mp3');
-  } else if (type === 'fate') {
-    playBuiltinFile('/fate.mp3');
-  } else if (type === 'rain2') {
-    playBuiltinFile('/rain2.mp3');
-  } else if (type === 'hometown') {
-    playBuiltinFile('/hometown.mp3');
-  } else if (type === 'pipa') {
-    playBuiltinFile('/pipa.mp3');
-  }
+  const src = BUILTIN_FILES[type];
+  if (src) playBuiltinFile(src);
 }
 
 export function stopSoundscape(): void {

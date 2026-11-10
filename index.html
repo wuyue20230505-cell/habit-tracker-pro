@@ -5,20 +5,9 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>打卡番茄钟</title>
-    <!-- 预加载音频 -->
-    <link rel="preload" as="fetch" href="/ocean.mp3" crossorigin="anonymous">
-    <link rel="preload" as="fetch" href="/canon.mp3" crossorigin="anonymous">
-    <link rel="preload" as="fetch" href="/mariage.mp3" crossorigin="anonymous">
-    <link rel="preload" as="fetch" href="/fivehundred.mp3" crossorigin="anonymous">
-    <link rel="preload" as="fetch" href="/fate.mp3" crossorigin="anonymous">
-    <link rel="preload" as="fetch" href="/rain2.mp3" crossorigin="anonymous">
-    <!-- 预加载背景图 -->
+    <!-- 只预加载首屏会用到的背景图；音乐等用户进专注页点播放时再加载 -->
     <link rel="preload" as="image" href="/welcome-1.jpg">
-    <link rel="preload" as="image" href="/bg-checkin.jpg">
     <link rel="preload" as="image" href="/bg-pomodoro.jpg">
-    <link rel="preload" as="image" href="/bg-leaderboard.jpg">
-    <link rel="preload" as="image" href="/bg-habits.jpg">
-    <link rel="preload" as="image" href="/stats-1.jpg">
   </head>
   <body style="margin:0;background:#e8e0f0">
     <div id="root"></div>

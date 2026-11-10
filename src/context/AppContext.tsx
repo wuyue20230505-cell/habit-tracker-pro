@@ -1,6 +1,6 @@
 import { createContext, useContext, useReducer, useEffect, useRef, type ReactNode } from 'react';
 import type { AppState, AppAction, Habit, Checkin, ActivePomodoro, Goal, GoalEvent, Countdown } from '../types';
-import { generateId, today } from '../utils/date';
+import { formatLocalDate, generateId, today } from '../utils/date';
 import { evaluateGoal, goalMode } from '../utils/goals';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import { syncToLeaderboard } from '../utils/leaderboardSync';
@@ -198,7 +198,7 @@ interface AppContextType {
   stopPomodoro: () => void;
   startBreak: () => void;
   incrementCycle: () => void;
-  addPomodoroRecord: (minutes: number, habitId?: string) => void;
+  addPomodoroRecord: (minutes: number, habitId?: string, date?: string) => void;
   addGoal: (data: Omit<Goal, 'id' | 'status' | 'currentValue' | 'createdAt'>) => void;
   updateGoal: (id: string, patch: Partial<Goal>) => void;
   incrementGoal: (id: string, delta: number) => boolean;
@@ -361,47 +361,48 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
     const d = date || today();
     const goal = habit.dailyGoal ?? 1;
 
-    // Any frequency must first meet the daily cap for today
-    const todayCount = getCheckinCount(habitId, d);
-    if (todayCount < goal) return false;
-
+    // 每天习惯：当天打满 dailyGoal 才算完成
     if (habit.frequency.type === 'daily') {
-      return true;
+      return getCheckinCount(habitId, d) >= goal;
     }
 
+    // 周/月习惯：周期内「打满 dailyGoal 的天数」达到目标即完成
+    // 与小程序 utils/frequency.ts 的 countValidDays 同一口径：
+    // 1) 只数每天次数 >= dailyGoal 的日期；
+    // 2) 不要求今天已经打卡（本周/本月目标可能前几天就完成了）。
+    const byDate = new Map<string, number>();
+    stateSnapshot.checkins
+      .filter((c) => c.habitId === habitId)
+      .forEach((c) => byDate.set(c.date, (byDate.get(c.date) || 0) + 1));
+
     if (habit.frequency.type === 'weekly') {
-      // Count unique days with checkins in this week
       const dt = new Date(d + 'T00:00:00');
       const day = dt.getDay();
       const monday = new Date(dt);
       monday.setDate(dt.getDate() - (day === 0 ? 6 : day - 1));
       const sunday = new Date(monday);
       sunday.setDate(monday.getDate() + 6);
-      const mondayStr = monday.toISOString().slice(0, 10);
-      const sundayStr = sunday.toISOString().slice(0, 10);
-      const weekDays = new Set(
-        stateSnapshot.checkins
-          .filter(c => c.habitId === habitId && c.date >= mondayStr && c.date <= sundayStr)
-          .map(c => c.date)
-      );
-      return weekDays.size >= habit.frequency.count;
+      // 必须按本地时区格式化：toISOString 在东八区会把周一/周日各自退回前一天
+      const mondayStr = formatLocalDate(monday);
+      const sundayStr = formatLocalDate(sunday);
+      const validDays = [...byDate.entries()]
+        .filter(([ds, n]) => ds >= mondayStr && ds <= sundayStr && n >= goal)
+        .length;
+      return validDays >= habit.frequency.count;
     }
 
     if (habit.frequency.type === 'monthly') {
-      // Count unique days with checkins in this month
       const monthPrefix = d.slice(0, 7);
-      const monthDays = new Set(
-        stateSnapshot.checkins
-          .filter(c => c.habitId === habitId && c.date.startsWith(monthPrefix))
-          .map(c => c.date)
-      );
-      return monthDays.size >= habit.frequency.count;
+      const validDays = [...byDate.entries()]
+        .filter(([ds, n]) => ds.startsWith(monthPrefix) && n >= goal)
+        .length;
+      return validDays >= habit.frequency.count;
     }
 
-    return true;
+    return false;
   };
 
-  const startPomodoro = (habit: Habit, _date: string) => {
+  const startPomodoro = (habit: Habit, date: string) => {
     const payload: ActivePomodoro = {
       habitId: habit.id,
       habitName: habit.name,
@@ -412,6 +413,7 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
       totalCycles: 0,
       isBreak: false,
       phaseStartedAt: Date.now(),
+      date,
     };
     persistDispatch({ type: 'START_POMODORO', payload });
   };
@@ -428,10 +430,10 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
     persistDispatch({ type: 'INCREMENT_CYCLE' });
   };
 
-  const addPomodoroRecord = (minutes: number, habitId?: string) => {
+  const addPomodoroRecord = (minutes: number, habitId?: string, date?: string) => {
     const record = {
       id: generateId(),
-      date: today(),
+      date: date || today(),
       minutes,
       habitId,
     };
@@ -527,6 +529,7 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
       totalCycles: 0,
       isBreak: false,
       phaseStartedAt: Date.now(),
+      date: today(),
     };
     persistDispatch({ type: 'START_POMODORO', payload });
   };

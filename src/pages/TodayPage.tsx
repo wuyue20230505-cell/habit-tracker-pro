@@ -1,9 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { today, formatDate, shiftDate } from '../utils/date';
-import { isStatutoryHoliday, isWeekendRest } from '../utils/holidays';
 import HabitCard from '../components/HabitCard';
-import MusicPicker from '../components/MusicPicker';
 import EmptyState from '../components/EmptyState';
 import { useNavigate } from 'react-router-dom';
 
@@ -17,14 +15,7 @@ export default function TodayPage() {
 
   const isToday = selectedDate === today();
 
-  // 跳过日：法定节假日 / 周末休息（调休上班的周末不算休息）→ 隐藏该习惯卡片
-  const todaysHabits = activeHabits.filter((h) => {
-    if (h.excludeHolidays && isStatutoryHoliday(selectedDate)) return false;
-    if (h.excludeWeekends && isWeekendRest(selectedDate)) return false;
-    return true;
-  });
-
-  const completedCount = todaysHabits.filter((h) => isCheckedIn(h.id, selectedDate)).length;
+  const completedCount = activeHabits.filter((h) => isCheckedIn(h.id, selectedDate)).length;
 
   // 每日完成习惯数（按 dailyGoal 判断），用于月历热力图
   const doneByDay = useMemo(() => {
@@ -144,34 +135,31 @@ export default function TodayPage() {
                 );
               })}
             </div>
+
+            {/* 少 → 多 渐变图例 */}
+            <div className="flex items-center justify-end gap-1 mt-2">
+              <span className="text-[10px]" style={{ color: 'var(--muted-2)' }}>少</span>
+              {['var(--surface-2)', '#d8f3e4', '#9be3c0', '#4cc38a', '#10b981'].map((c) => (
+                <span key={c} className="w-[11px] h-[11px] rounded-[3px]" style={{ background: c }} />
+              ))}
+              <span className="text-[10px]" style={{ color: 'var(--muted-2)' }}>多</span>
+            </div>
           </div>
         )}
 
-        <MusicPicker />
-
-        {todaysHabits.length === 0 ? (
+        {activeHabits.length === 0 ? (
           <EmptyState
             icon="🎯"
             title="没有打卡任务"
-            description={activeHabits.length === 0 ? '先创建一个习惯吧' : '所选日期没有需要打卡的习惯'}
-            action={
-              activeHabits.length === 0
-                ? { label: '创建习惯', onClick: () => navigate('/habits') }
-                : undefined
-            }
+            description="先创建一个习惯吧"
+            action={{ label: '创建习惯', onClick: () => navigate('/habits') }}
           />
         ) : (
           <div className="space-y-2.5">
-            {todaysHabits.map((h) => (
+            {activeHabits.map((h) => (
               <HabitCard key={h.id} habit={h} selectedDate={selectedDate} />
             ))}
           </div>
-        )}
-
-        {todaysHabits.length > 0 && (
-          <p className="text-center text-xs mt-4" style={{ color: 'var(--muted)' }}>
-            完成 {completedCount}/{todaysHabits.length}
-          </p>
         )}
       </div>
     </div>

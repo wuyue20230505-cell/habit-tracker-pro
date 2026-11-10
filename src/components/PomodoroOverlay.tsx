@@ -42,8 +42,8 @@ export default function PomodoroOverlay() {
             playBreakEndSound();
           } else {
             // 与专注页一致：专注结束 → 自动打卡 + 记录 + 切休息
-            addCheckin(activePomodoro.habitId);
-            addPomodoroRecord(activePomodoro.workMinutes);
+            addCheckin(activePomodoro.habitId, activePomodoro.date);
+            addPomodoroRecord(activePomodoro.workMinutes, undefined, activePomodoro.date);
             playWorkCompleteSound();
             startBreak();
           }

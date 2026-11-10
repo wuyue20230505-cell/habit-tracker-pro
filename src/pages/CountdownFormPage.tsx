@@ -11,10 +11,11 @@ import {
   openExactAlarmSettings,
   requestNotificationPermission,
 } from '../utils/notifications';
-import { CARD_COLORS, BORDER_COLORS } from '../utils/countdown';
+import { CARD_COLORS, BORDER_COLORS, nextMonthlyDate, nextYearlyDate } from '../utils/countdown';
 import { lunarToSolar, solarToLunar, formatLunarDate, getLunarMonthName, getLunarDayName } from '../utils/lunar';
 import LunarCalendarPicker from '../components/LunarCalendarPicker';
 import MonthDayPicker from '../components/MonthDayPicker';
+import DatePicker from '../components/DatePicker';
 import type { CountdownRepeat, CalendarType } from '../types';
 
 const REPEATS: { key: CountdownRepeat; label: string }[] = [
@@ -93,6 +94,7 @@ export default function CountdownFormPage() {
   const [lunarDay, setLunarDay] = useState('');
   const [lunarIsLeap, setLunarIsLeap] = useState(false);
   const [lunarPickerOpen, setLunarPickerOpen] = useState(false);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
   // 每年/每月弹框：'ys'每年公历 'yl'每年农历 'ms'每月公历 'ml'每月农历
   const [picker, setPicker] = useState<null | 'ys' | 'yl' | 'ms' | 'ml'>(null);
 
@@ -143,15 +145,8 @@ export default function CountdownFormPage() {
         const s = findNextLunarYearly(yearlyLMonth, yearlyLDay);
         setComputedSolar(s);
       } else {
-        const now = new Date(todayLocal() + 'T00:00:00');
-        let next = new Date(now.getFullYear(), yearlyMonth - 1, yearlyDay);
-        if (next.getTime() < now.getTime()) {
-          next = new Date(now.getFullYear() + 1, yearlyMonth - 1, yearlyDay);
-        }
-        if (next.getMonth() + 1 !== yearlyMonth || next.getDate() !== yearlyDay) {
-          next = new Date(now.getFullYear() + 1, yearlyMonth - 1, yearlyDay);
-        }
-        setComputedSolar(toDateStr(next));
+        // 与 countdown.ts 同一套算法：2/29 会逐年找到闰年，不会落到 3/1
+        setComputedSolar(nextYearlyDate(todayLocal(), yearlyMonth, yearlyDay));
       }
       return;
     }
@@ -161,12 +156,8 @@ export default function CountdownFormPage() {
         const s = findNextLunarMonthly(monthlyLDay);
         setComputedSolar(s);
       } else {
-        const now = new Date(todayLocal() + 'T00:00:00');
-        let next = new Date(now.getFullYear(), now.getMonth(), monthlyDay);
-        if (next.getTime() < now.getTime()) {
-          next = new Date(now.getFullYear(), now.getMonth() + 1, monthlyDay);
-        }
-        setComputedSolar(toDateStr(next));
+        // 没有这一天的月份直接跳过（如每月31日 → 下个有31号的月份）
+        setComputedSolar(nextMonthlyDate(todayLocal(), monthlyDay));
       }
       return;
     }
@@ -422,19 +413,23 @@ export default function CountdownFormPage() {
         {repeat === 'none' && calendarType === 'solar' && (
           <div className="mb-4">
             <label className="block text-sm font-medium text-[var(--text-2)] mb-2">公历日期</label>
-            <input
-              type="date"
+            <button
+              type="button"
+              onClick={() => setDatePickerOpen(true)}
+              className="ht-input flex items-center justify-between text-left"
+            >
+              <span>{computedSolar || '选择日期'}</span>
+              <span style={{ color: 'var(--muted)' }}>📅</span>
+            </button>
+            <DatePicker
+              open={datePickerOpen}
               value={computedSolar}
-              onChange={(e) => {
-                const v = e.target.value;
-                if (!v) {
-                  setSolarYear(''); setSolarMonth(''); setSolarDay('');
-                  return;
-                }
+              onClose={() => setDatePickerOpen(false)}
+              onConfirm={(v) => {
                 const [y, m, d] = v.split('-');
                 setSolarYear(y); setSolarMonth(m); setSolarDay(d);
+                setDatePickerOpen(false);
               }}
-              className="ht-input "
             />
           </div>
         )}
@@ -571,7 +566,7 @@ export default function CountdownFormPage() {
         {/* 背景颜色 */}
         <div className="mb-4">
           <label className="block text-sm font-medium text-[var(--text-2)] mb-2">背景颜色</label>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {CARD_COLORS.map((c) => (
               <button
                 key={c}

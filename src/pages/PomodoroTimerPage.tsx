@@ -55,8 +55,9 @@ export default function PomodoroTimerPage() {
         const p = pomoRef.current;
         if (!p) return;
         if (!p.isBreak) {
-          addCheckin(p.habitId);
-          addPomodoroRecord(p.workMinutes);
+          // 翻到过去日期启动的番茄钟，完成时记回启动那天
+          addCheckin(p.habitId, p.date);
+          addPomodoroRecord(p.workMinutes, undefined, p.date);
           playDingSound();
           startBreak();
           startSoundscape('mariage');

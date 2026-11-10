@@ -13,7 +13,6 @@ interface Props {
 export default function HabitCard({ habit, selectedDate }: Props) {
   const { addCheckin, removeCheckin, getCheckinCount, isCheckedIn, startPomodoro, state } = useApp();
   const navigate = useNavigate();
-  const [conflict, setConflict] = useState(false);
   const date = selectedDate;
   const checked = isCheckedIn(habit.id, date);
   const count = getCheckinCount(habit.id, date);
@@ -40,18 +39,24 @@ export default function HabitCard({ habit, selectedDate }: Props) {
     const m = Math.floor(s / 60), sec = s % 60;
     return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
   };
+  // 连续天数按「今天是否打满」判断；不能用周期达成状态（周目标可能前几天就完成了）
   const { current } = useStreak(
     state.checkins,
     habit.id,
-    checked ? date : shiftDate(date, -1),
+    todayDone ? date : shiftDate(date, -1),
     habit
   );
 
   // 计算周期进度（每周/每月已完成多少天）
+  // 与小程序 getFrequencyLabel 同口径：某天打满 dailyGoal 才算一个有效天
   const periodProgress = useMemo(() => {
     if (habit.frequency.type === 'daily') return null;
 
-    const checkins = state.checkins.filter(c => c.habitId === habit.id);
+    const cap = habit.dailyGoal ?? 1;
+    const byDate = new Map<string, number>();
+    state.checkins
+      .filter((c) => c.habitId === habit.id)
+      .forEach((c) => byDate.set(c.date, (byDate.get(c.date) || 0) + 1));
 
     if (habit.frequency.type === 'weekly') {
       const dt = new Date(date + 'T00:00:00');
@@ -62,27 +67,27 @@ export default function HabitCard({ habit, selectedDate }: Props) {
       sunday.setDate(monday.getDate() + 6);
       const mondayStr = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
       const sundayStr = `${sunday.getFullYear()}-${String(sunday.getMonth() + 1).padStart(2, '0')}-${String(sunday.getDate()).padStart(2, '0')}`;
-      const days = new Set(
-        checkins.filter(c => c.date >= mondayStr && c.date <= sundayStr).map(c => c.date)
-      );
-      return { current: Math.min(days.size, (habit.frequency as { type: 'weekly'; count: number }).count), total: (habit.frequency as { type: 'weekly'; count: number }).count, label: '天/周' };
+      const current = [...byDate.entries()]
+        .filter(([ds, n]) => ds >= mondayStr && ds <= sundayStr && n >= cap)
+        .length;
+      return { current, total: habit.frequency.count, label: '天/周' };
     }
 
     if (habit.frequency.type === 'monthly') {
       const monthPrefix = date.slice(0, 7);
-      const days = new Set(
-        checkins.filter(c => c.date.startsWith(monthPrefix)).map(c => c.date)
-      );
-      return { current: Math.min(days.size, (habit.frequency as { type: 'monthly'; count: number }).count), total: (habit.frequency as { type: 'monthly'; count: number }).count, label: '天/月' };
+      const current = [...byDate.entries()]
+        .filter(([ds, n]) => ds.startsWith(monthPrefix) && n >= cap)
+        .length;
+      return { current, total: habit.frequency.count, label: '天/月' };
     }
 
     return null;
-  }, [state.checkins, habit.id, habit.frequency, date]);
+  }, [state.checkins, habit.id, habit.frequency, habit.dailyGoal, date]);
 
   const handleCheckin = () => {
     if (isFuture) return;
-    // 该习惯已有进行中的番茄钟 → 重新进入专注页（不新建、不打卡）
-    if (habit.usePomodoro && state.activePomodoro?.habitId === habit.id) {
+    // 与小程序一致：已有番茄钟在进行 → 直接进入正在计时的页面（不新建、不打卡）
+    if (habit.usePomodoro && state.activePomodoro) {
       navigate('/pomodoro-timer');
       return;
     }
@@ -90,12 +95,7 @@ export default function HabitCard({ habit, selectedDate }: Props) {
     // 每日打卡次数已达上限（番茄钟和普通打卡都受此限制）
     if (count >= goal) return;
 
-    if (habit.usePomodoro && !checked) {
-      if (state.activePomodoro) {
-        setConflict(true);
-        setTimeout(() => setConflict(false), 2500);
-        return;
-      }
+    if (habit.usePomodoro) {
       startPomodoro(habit, date);
       navigate('/pomodoro-timer');
       return;
@@ -188,11 +188,6 @@ export default function HabitCard({ habit, selectedDate }: Props) {
         </div>
       )}
 
-      {conflict && (
-        <div className="mt-3 rounded-xl p-3 text-xs text-center animate-pulse" style={{ background: 'rgba(245,158,11,.12)', color: '#b45309', border: '1px solid rgba(245,158,11,.3)' }}>
-          ⚠️ 上一个打卡还未完成，请等番茄钟结束后再开始新的
-        </div>
-      )}
     </div>
   );
 }

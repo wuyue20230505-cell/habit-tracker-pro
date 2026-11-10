@@ -5,6 +5,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import GoalForm from '../components/GoalForm';
 import GoalCompleteModal from '../components/GoalCompleteModal';
+import DatePicker from '../components/DatePicker';
 import ConfirmDialog from '../components/ConfirmDialog';
 import { showToast } from '../utils/toast';
 import {
@@ -62,6 +63,7 @@ export default function GoalDetailPage() {
   const [confirmType, setConfirmType] = useState<'complete' | 'abandon' | 'delete' | null>(null);
   const [showEventSheet, setShowEventSheet] = useState(false);
   const [eventDate, setEventDate] = useState(todayLocal());
+  const [showEventPicker, setShowEventPicker] = useState(false);
   const [eventNote, setEventNote] = useState('');
   const [deletingEvent, setDeletingEvent] = useState<GoalEvent | null>(null);
 
@@ -421,13 +423,25 @@ export default function GoalDetailPage() {
             <div className="ht-sheet" onClick={(e) => e.stopPropagation()}>
               <h2 className="text-lg font-bold text-[var(--text)] mb-4">{goalEventActionLabel(goal)}</h2>
               <label className="block text-xs font-medium text-[var(--text-2)] mb-1.5">日期</label>
-              <input
-                type="date"
+              <button
+                type="button"
+                onClick={() => setShowEventPicker(true)}
+                className="w-full ht-input flex items-center justify-between text-left"
+              >
+                <span>{eventDate}</span>
+                <span style={{ color: 'var(--muted)' }}>📅</span>
+              </button>
+              <DatePicker
+                open={showEventPicker}
+                title="记录日期"
                 value={eventDate}
                 min={goal.startDate}
                 max={todayLocal()}
-                onChange={(e) => setEventDate(e.target.value)}
-                className="ht-input"
+                onClose={() => setShowEventPicker(false)}
+                onConfirm={(v) => {
+                  setEventDate(v);
+                  setShowEventPicker(false);
+                }}
               />
               <label className="block text-xs font-medium text-[var(--text-2)] mb-1.5 mt-3">备注（可选）</label>
               <input

@@ -10,7 +10,7 @@ npx vercel --prod  # 部署公网
 ```
 
 ## 路由
-`/` 首页 `/checkin` 打卡 `/habits` 习惯CRUD `/history` 历史 `/stats` 统计 `/leaderboard` 排行榜 `/pomodoro-timer` 番茄钟 `/auth` 登录
+`/` 首页 `/checkin` 打卡 `/habits` 习惯CRUD `/stats` 统计 `/leaderboard` 排行榜 `/pomodoro-timer` 番茄钟 `/auth` 登录
 
 ## 架构
 `AuthContext → AppContext → ProContext` 三层 Context，持久化用 `useLocalStorage("habit-{uid}")`，云端 Supabase push/pull
@@ -20,7 +20,7 @@ Habit: id, name, emoji, color, frequency({daily}|{weekly,count}|{monthly,count})
 Checkin: id, habitId, date
 
 ## 关键逻辑（已修复的坑）
-- `isCheckedIn`: daily 检查当日次数≥dailyGoal；weekly/monthly 先查当日上限，再查唯一天数(Set)≥count
+- `isCheckedIn`: daily 检查当日次数≥dailyGoal；weekly/monthly 把「当天次数≥dailyGoal」的日期算作有效天，有效天数≥count 即达标（今天没打卡也可能已达标，对齐小程序）
 - `handleCheckin`: 每日上限 `count>=goal` 前置拦截（番茄钟也受此限制）
 - `persistDispatch`: 同步推进 `latestState` ref + useReducer + localStorage + debounce(2s)→push
 - `CLOUD_SYNC` 后必须 `latestState.current = newState`，否则后续操作基于过时状态

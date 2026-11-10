@@ -19,7 +19,50 @@ export interface CountdownSkip {
 function shiftDay(dateStr: string, delta: number): string {
   const d = new Date(dateStr + 'T00:00:00')
   d.setDate(d.getDate() + delta)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return toDateStr(d)
+}
+
+/**
+ * 下一次「每年 month 月 day 日」。
+ * 2/29 在平年不存在，要逐年往后找到真正的闰年，
+ * 不能只跳一年（否则 2026 年看会得到 2027-03-01）。
+ */
+export function nextYearlyDate(fromDate: string, month: number, day: number): string {
+  const now = new Date(fromDate + 'T00:00:00')
+  let y = now.getFullYear()
+  let next = new Date(y, month - 1, day)
+  if (next.getTime() < now.getTime()) {
+    y += 1
+    next = new Date(y, month - 1, day)
+  }
+  let guard = 0
+  while ((next.getMonth() + 1 !== month || next.getDate() !== day) && guard++ < 20) {
+    y += 1
+    next = new Date(y, month - 1, day)
+  }
+  return toDateStr(next)
+}
+
+/**
+ * 下一次「每月 day 日」。
+ * 没有这一天的月份直接跳过（如「每月31日」2 月没有，就找 3/31），
+ * 不能依赖 Date 溢出后读 getMonth，否则 2/30 会变成 3/2 并吃掉 3 月。
+ */
+export function nextMonthlyDate(fromDate: string, day: number): string {
+  const now = new Date(fromDate + 'T00:00:00')
+  let y = now.getFullYear()
+  let mi = now.getMonth()
+  let next = new Date(y, mi, day)
+  if (next.getTime() < now.getTime()) {
+    mi += 1
+    next = new Date(y, mi, day)
+  }
+  let guard = 0
+  while (next.getDate() !== day && guard++ < 36) {
+    mi += 1
+    next = new Date(y, mi, day)
+  }
+  return toDateStr(next)
 }
 
 /** (fromDate, toDate] 区间（不含 fromDate、含 toDate）的工作日数 */
@@ -34,7 +77,7 @@ function workdaysBefore(fromDate: string, toDate: string): number {
   return countWorkdaysBetween(fromDate, shiftDay(toDate, -1))
 }
 
-/** 6 种卡片预设颜色 */
+/** 12 种卡片预设颜色（与小程序一致） */
 export const CARD_COLORS = [
   '#FF8C5A', // 珊瑚橙
   '#5BB5B0', // 青绿
@@ -42,6 +85,12 @@ export const CARD_COLORS = [
   '#96CEB4', // 薄荷绿
   '#DDA0DD', // 淡紫
   '#F59E0B', // 暖金
+  '#EF4444', // 正红
+  '#06B6D4', // 湖蓝
+  '#84CC16', // 亮绿
+  '#A855F7', // 紫罗兰
+  '#FB923C', // 橘黄
+  '#EC4899', // 粉红
 ]
 
 /** 8 种边框颜色 */
@@ -71,28 +120,12 @@ export function calcDays(
   if (repeat === 'yearly') {
     const tMonth = target.getMonth() + 1
     const tDay = target.getDate()
-    let next = new Date(now.getFullYear(), tMonth - 1, tDay)
-    if (next.getTime() < now.getTime()) {
-      next = new Date(now.getFullYear() + 1, tMonth - 1, tDay)
-    }
-    // 处理闰年 2/29：如果今年没有这一天，跳到下一年
-    if (next.getMonth() + 1 !== tMonth || next.getDate() !== tDay) {
-      next = new Date(now.getFullYear() + 1, tMonth - 1, tDay)
-    }
-    nextDate = toDateStr(next)
-    diff = Math.floor((next.getTime() - now.getTime()) / 86400000)
+    nextDate = nextYearlyDate(todayStr, tMonth, tDay)
+    diff = Math.floor((new Date(nextDate + 'T00:00:00').getTime() - now.getTime()) / 86400000)
   } else if (repeat === 'monthly') {
     const tDay = target.getDate()
-    let next = new Date(now.getFullYear(), now.getMonth(), tDay)
-    if (next.getTime() < now.getTime()) {
-      next = new Date(now.getFullYear(), now.getMonth() + 1, tDay)
-    }
-    // 如果日期溢出（如1月31日在2月不存在），使用该月最后一天
-    if (next.getDate() !== tDay && next.getMonth() !== now.getMonth() && next.getMonth() !== now.getMonth() + 1) {
-      next = new Date(now.getFullYear(), now.getMonth() + 1, 0)
-    }
-    nextDate = toDateStr(next)
-    diff = Math.floor((next.getTime() - now.getTime()) / 86400000)
+    nextDate = nextMonthlyDate(todayStr, tDay)
+    diff = Math.floor((new Date(nextDate + 'T00:00:00').getTime() - now.getTime()) / 86400000)
   } else if (repeat === 'weekly') {
     const tDayOfWeek = target.getDay()
     const nowDay = now.getDay()
