@@ -11,6 +11,7 @@ import AuthPage from './pages/AuthPage';
 import TodayPage from './pages/TodayPage';
 import HabitsPage from './pages/HabitsPage';
 import StatsPage from './pages/StatsPage';
+import BackupPage from './pages/BackupPage';
 import PomodoroPage from './pages/PomodoroPage';
 import PomodoroTimerPage from './pages/PomodoroTimerPage';
 import LeaderboardPage from './pages/LeaderboardPage';
@@ -66,6 +67,7 @@ function AppContent() {
               <Route path="pomodoro" element={<PomodoroPage />} />
               <Route path="habits" element={<HabitsPage />} />
               <Route path="stats" element={<StatsPage />} />
+              <Route path="backup" element={<BackupPage />} />
               <Route path="leaderboard" element={<LeaderboardPage />} />
               <Route path="feedback" element={<FeedbackPage />} />
             </Route>

@@ -3,7 +3,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
-import BackupPanel from '../components/BackupPanel';
 import MiniTrendChart from '../components/MiniTrendChart';
 import MiniBars from '../components/MiniBars';
 import { formatLocalDate, getWeekStart, shiftDate, today } from '../utils/date';
@@ -258,28 +257,64 @@ export default function StatsPage() {
   return (
     <div className="ht-page">
       <div className="ht-wrap">
-        <div className="flex items-center justify-between mb-4">
+        {/* 标题 + 数据入口（与小程序统计页一致） */}
+        <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
           <h1 className="ht-title">数据统计</h1>
-          <button
-            onClick={() => navigate('/leaderboard')}
-            className="flex items-center gap-2 rounded-2xl px-3 py-2 text-white active:scale-95 transition-transform shrink-0"
-            style={{
-              background: 'linear-gradient(135deg,#fbbf24,#f59e0b)',
-              boxShadow: '0 3px 10px rgba(245,158,11,.3)',
-            }}
-            title="排行榜"
-          >
-            <span className="text-xl leading-none">🏆</span>
-            <span className="text-left leading-tight">
-              <span className="block text-[13px] font-bold">排行榜</span>
-              <span className="block text-[9px] opacity-90">看看你排第几</span>
-            </span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => navigate('/backup')}
+              className="rounded-xl px-2.5 py-1.5 text-white text-[11px] font-semibold active:scale-95 transition-transform shrink-0"
+              style={{ background: 'var(--accent)' }}
+            >
+              💾 数据备份
+            </button>
+            <button
+              onClick={() => navigate('/feedback')}
+              className="rounded-xl px-2.5 py-1.5 text-[11px] font-medium active:scale-95 transition-transform shrink-0"
+              style={{ background: 'var(--surface)', color: 'var(--red)', border: '1px solid var(--border)' }}
+            >
+              📞 联系
+            </button>
+          </div>
         </div>
 
-        <div className="mb-3">
-          <BackupPanel />
-        </div>
+        {/* 排行榜：保持醒目入口 */}
+        <button
+          onClick={() => navigate('/leaderboard')}
+          className="w-full flex items-center justify-between rounded-2xl px-4 py-3 mb-3 text-white active:scale-[0.99] transition-transform"
+          style={{
+            background: 'linear-gradient(135deg,#fbbf24,#f59e0b)',
+            boxShadow: '0 4px 14px rgba(245,158,11,.35)',
+          }}
+        >
+          <span className="flex items-center gap-2.5">
+            <span className="text-2xl leading-none">🏆</span>
+            <span className="text-left leading-tight">
+              <span className="block text-[14px] font-bold">排行榜</span>
+              <span className="block text-[10px] opacity-90 mt-0.5">看看你排第几，和好友一起坚持</span>
+            </span>
+          </span>
+          <span className="text-lg leading-none opacity-90">›</span>
+        </button>
+
+        {/* 数据备份入口卡片（与小程序统计页一致） */}
+        <button
+          onClick={() => navigate('/backup')}
+          className="w-full ht-card flex items-center justify-between gap-3 p-4 mb-3 text-left active:scale-[0.99] transition-transform"
+        >
+          <span className="min-w-0">
+            <span className="block text-[13px] font-semibold" style={{ color: 'var(--text)' }}>🛡️ 数据备份与迁移</span>
+            <span className="block text-[11px] mt-0.5" style={{ color: 'var(--muted)' }}>
+              导出/导入、云端备份、换机恢复、导出 CSV
+            </span>
+          </span>
+          <span
+            className="shrink-0 text-[11px] font-semibold px-2 py-1 rounded-lg"
+            style={{ color: 'var(--accent)', background: 'var(--accent-soft)', border: '1px solid var(--accent-border)' }}
+          >
+            去备份 ›
+          </span>
+        </button>
 
         {/* 概览 */}
         <div className="grid grid-cols-4 gap-2 mb-2">
