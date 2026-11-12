@@ -15,6 +15,9 @@ import { HABIT_COLORS, normalizeHabitColor } from '../utils/colors';
 // 与小程序共用同一套 hex 色值；旧数据里的 Tailwind 类名由 normalizeHabitColor 转换
 const COLORS = HABIT_COLORS;
 
+// 番茄钟时长范围与小程序一致：5–120 分钟
+const clampPomodoro = (n: number) => Math.max(5, Math.min(120, Math.round(n)));
+
 interface Props {
   open: boolean;
   habit?: Habit | null;
@@ -43,6 +46,8 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
   const [frequency, setFrequency] = useState<Frequency>({ type: 'daily' });
   const [usePomodoro, setUsePomodoro] = useState(false);
   const [pomodoroMinutes, setPomodoroMinutes] = useState(25);
+  // 输入框用字符串草稿：允许清空后重新输入，不会每敲一位就被钳到 5
+  const [pomodoroDraft, setPomodoroDraft] = useState('25');
   const [dailyGoal, setDailyGoal] = useState(1);
   const [excludeRest, setExcludeRest] = useState(false);
   const [unit, setUnit] = useState('');
@@ -60,7 +65,9 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
       setColor(normalizeHabitColor(habit.color));
       setFrequency(habit.frequency);
       setUsePomodoro(habit.usePomodoro ?? false);
-      setPomodoroMinutes(habit.pomodoroMinutes ?? 25);
+      const minutes = clampPomodoro(habit.pomodoroMinutes ?? 25);
+      setPomodoroMinutes(minutes);
+      setPomodoroDraft(String(minutes));
       setDailyGoal(habit.dailyGoal ?? 1);
       setExcludeRest(!!(habit.excludeHolidays || habit.excludeWeekends));
       setUnit(habit.unit || '');
@@ -75,6 +82,7 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
       setFrequency({ type: 'daily' });
       setUsePomodoro(false);
       setPomodoroMinutes(25);
+      setPomodoroDraft('25');
       setDailyGoal(1);
       setExcludeRest(false);
       setUnit('');
@@ -87,16 +95,37 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
 
   if (!open) return null;
 
+  // 空草稿回退到上一次有效值；0 也回退，避免保存出 0 分钟
+  const parsePomodoro = () => {
+    const raw = Number(pomodoroDraft);
+    return Number.isFinite(raw) && raw > 0 ? clampPomodoro(raw) : pomodoroMinutes;
+  };
+
+  const commitPomodoro = () => {
+    const n = parsePomodoro();
+    setPomodoroMinutes(n);
+    setPomodoroDraft(String(n));
+  };
+
+  const stepPomodoro = (delta: number) => {
+    const n = clampPomodoro(parsePomodoro() + delta);
+    setPomodoroMinutes(n);
+    setPomodoroDraft(String(n));
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+    // 输入框还没失焦就点创建时，以草稿为准
+    const minutes = parsePomodoro();
+    setPomodoroMinutes(minutes);
     onSave({
       name: name.trim(),
       emoji,
       color,
       frequency,
       usePomodoro,
-      pomodoroMinutes,
+      pomodoroMinutes: minutes,
       dailyGoal,
       excludeHolidays: excludeRest,
       excludeWeekends: excludeRest,
@@ -143,7 +172,7 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="text-xl font-bold text-[var(--text)] mb-6">{habit ? '编辑习惯' : '新建习惯'}</h2>
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} className="space-y-5" noValidate>
           <div>
             <label className="block text-sm font-medium text-[var(--text-2)] mb-2">名称</label>
             <input
@@ -340,23 +369,25 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
                 <span className="text-xs text-[var(--muted)]">专注时长：</span>
                 <button
                   type="button"
-                  onClick={() => setPomodoroMinutes((p) => Math.max(5, p - 5))}
+                  onClick={() => stepPomodoro(-5)}
                   className="w-7 h-7 rounded-lg bg-[var(--surface-2)] text-sm"
                 >
                   -
                 </button>
                 <input
                   type="number"
-                  value={pomodoroMinutes}
-                  onChange={(e) => setPomodoroMinutes(Math.max(5, Math.min(120, Number(e.target.value))))}
+                  inputMode="numeric"
+                  value={pomodoroDraft}
+                  onChange={(e) => setPomodoroDraft(e.target.value.replace(/[^\d]/g, '').slice(0, 3))}
+                  onBlur={commitPomodoro}
                   className="ht-input !w-14 !text-center !py-1"
                   min={5}
                   max={120}
-                  step={5}
+                  step={1}
                 />
                 <button
                   type="button"
-                  onClick={() => setPomodoroMinutes((p) => Math.min(120, p + 5))}
+                  onClick={() => stepPomodoro(5)}
                   className="w-7 h-7 rounded-lg bg-[var(--surface-2)] text-sm"
                 >
                   +

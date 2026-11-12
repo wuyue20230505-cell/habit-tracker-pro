@@ -1,239 +1,283 @@
 import { useState, useEffect, useRef } from 'react';
 import {
   startSoundscape, stopSoundscape,
-  saveTrack, loadTrack, hasTrack, playTrack,
+  saveTrack, loadTrack, playTrack,
   getPlayingState, getSoundscapeType,
   type SoundscapeType,
 } from '../utils/audio';
+import { showToast } from '../utils/toast';
 
-// 内置声音
-const BUILTIN: { type: SoundscapeType; icon: string; label: string }[] = [
-  { type: 'fire',       icon: '🌧️', label: '雨声' },
-  { type: 'rain2',      icon: '💧', label: '雨声2' },
-  { type: 'ocean',      icon: '🌊', label: '海浪' },
-  { type: 'canon',      icon: '🎻', label: 'Canon' },
-  { type: 'fate',       icon: '🎺', label: '命运' },
-  { type: 'fivehundred',icon: '🚂', label: '500 Miles' },
-  { type: 'hometown',   icon: '🏠', label: '故乡' },
-  { type: 'pipa',       icon: '🪕', label: '琵琶语' },
-];
+type MusicItem = { type: SoundscapeType; icon: string; label: string; title?: string };
+type Track = MusicItem & { kind: 'fixed' | 'local'; slotId?: string };
 
-// 小程序同款 6 首（文件在 public/weapp-music/，与 App 同名文件分开）
-const WEAPP_MUSIC: { type: SoundscapeType; icon: string; label: string }[] = [
+// 本地音乐最多 6 首（旧的 6/7 号槽仍会显示，避免已有上传被藏掉）
+const MAX_LOCAL = 6;
+
+// 重名统一编号：雨声 1/2/3、海浪 1/2；不再标“小程序/内置”
+const WEAPP_MUSIC: MusicItem[] = [
   { type: 'weapp-bird',     icon: '🐦', label: '鸟叫' },
-  { type: 'weapp-rain',     icon: '🌧️', label: '雨声' },
-  { type: 'weapp-ocean',    icon: '🌊', label: '海浪' },
+  { type: 'weapp-rain',     icon: '🌧️', label: '雨声1' },
+  { type: 'weapp-ocean',    icon: '🌊', label: '海浪1' },
   { type: 'weapp-fire',     icon: '🔥', label: '柴火' },
   { type: 'weapp-peaceful', icon: '🍃', label: '宁静' },
   { type: 'weapp-symphony', icon: '🎻', label: '交响' },
 ];
 
-type MusicTab = 'weapp' | 'builtin' | 'upload';
-
-const TABS: { key: MusicTab; label: string }[] = [
-  { key: 'weapp', label: '小程序' },
-  { key: 'builtin', label: '内置' },
-  { key: 'upload', label: '我的' },
+const BUILTIN: MusicItem[] = [
+  { type: 'fire',        icon: '🌧️', label: '雨声2' },
+  { type: 'rain2',       icon: '💧', label: '雨声3' },
+  { type: 'ocean',       icon: '🌊', label: '海浪2' },
+  { type: 'canon',       icon: '🎻', label: 'Canon' },
+  { type: 'fate',        icon: '🎺', label: '命运' },
+  { type: 'fivehundred', icon: '🚂', label: '500英里', title: '500 Miles' },
+  { type: 'hometown',    icon: '🏠', label: '故乡' },
+  { type: 'pipa',        icon: '🪕', label: '琵琶语' },
 ];
 
-const UPLOAD_SLOTS: { id: string; type: SoundscapeType; icon: string; label: string }[] = [
-  { id: '0', type: 'slot0', icon: '🎸', label: 'music.1' },
-  { id: '1', type: 'slot1', icon: '🥁', label: 'music.2' },
-  { id: '2', type: 'slot2', icon: '🎷', label: 'music.3' },
-  { id: '3', type: 'slot3', icon: '🎺', label: 'music.4' },
-  { id: '4', type: 'slot4', icon: '🎻', label: 'music.5' },
-  { id: '5', type: 'slot5', icon: '🪕', label: 'music.6' },
-  { id: '6', type: 'slot6', icon: '🎵', label: 'music.7' },
-  { id: '7', type: 'slot7', icon: '🎶', label: 'music.8' },
+const FIXED: MusicItem[] = [...WEAPP_MUSIC, ...BUILTIN];
+
+// 保留 8 个存储槽做兼容；UI 只允许新增到 6 首
+const UPLOAD_SLOTS: { id: string; type: SoundscapeType; label: string }[] = [
+  { id: '0', type: 'slot0', label: 'music.1' },
+  { id: '1', type: 'slot1', label: 'music.2' },
+  { id: '2', type: 'slot2', label: 'music.3' },
+  { id: '3', type: 'slot3', label: 'music.4' },
+  { id: '4', type: 'slot4', label: 'music.5' },
+  { id: '5', type: 'slot5', label: 'music.6' },
+  { id: '6', type: 'slot6', label: 'music.7' },
+  { id: '7', type: 'slot7', label: 'music.8' },
 ];
 
 export default function MusicPicker() {
   const [active, setActive] = useState<SoundscapeType>(getSoundscapeType());
   const [playing, setPlaying] = useState(getPlayingState());
-  const [uploaded, setUploaded] = useState<Set<string>>(new Set());
-  const [playingSlotId, setPlayingSlotId] = useState<string>('');
-  const [tab, setTab] = useState<MusicTab>(() => {
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [playingSlotId, setPlayingSlotId] = useState<string>(() => {
     const t = getSoundscapeType();
-    if (t.startsWith('slot')) return 'upload';
-    if (t.startsWith('weapp-') || t === 'none') return 'weapp';
-    return 'builtin';
+    return t.startsWith('slot') ? t.slice(4) : '';
   });
   const fileRef = useRef<HTMLInputElement>(null);
   const pendingId = useRef<string>('');
 
-  // 检查哪些槽已上传
+  // 读取已上传的本地音乐
   useEffect(() => {
+    let alive = true;
     (async () => {
-      const s = new Set<string>();
+      const map: Record<string, string> = {};
       for (const slot of UPLOAD_SLOTS) {
-        if (await hasTrack(slot.id)) s.add(slot.id);
+        const record = await loadTrack(slot.id);
+        if (record) map[slot.id] = record.name;
       }
-      setUploaded(s);
+      if (alive) setNames(prev => ({ ...map, ...prev }));
     })();
+    return () => { alive = false; };
   }, []);
 
-  // 自动恢复上次播放的上传音乐
+  // 自动恢复上次播放的本地音乐
   useEffect(() => {
     const saved = localStorage.getItem('habit-music-active');
-    if (saved) {
-      loadTrack(saved).then(record => {
-        if (record) playTrack(saved, record.name, record.blob);
-        setActive(getSoundscapeType());
-        setPlaying(getPlayingState());
-      });
-    }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const toggleBuiltin = (type: SoundscapeType) => {
-    if (active === type && playing) {
-      stopSoundscape(); setPlaying(false); setActive('none'); setPlayingSlotId('');
-    } else {
-      startSoundscape(type); setPlaying(true); setActive(type); setPlayingSlotId('');
-      localStorage.removeItem('habit-music-active');
-    }
-  };
-
-  const handleUploadSlot = async (slot: typeof UPLOAD_SLOTS[number]) => {
-    const record = await loadTrack(slot.id);
-    if (record) {
-      // 已上传：点一下播放/停止，长按更换
-      if (active === slot.type && playing) {
-        stopSoundscape(); setPlaying(false); setActive('none'); setPlayingSlotId('');
+    if (!saved) return;
+    loadTrack(saved).then(record => {
+      if (!record) {
         localStorage.removeItem('habit-music-active');
         return;
       }
-      playTrack(slot.id, record.name, record.blob);
-      setActive(slot.type); setPlaying(true); setPlayingSlotId(slot.id);
-      localStorage.setItem('habit-music-active', slot.id);
+      playTrack(saved, record.name, record.blob);
+      setNames(prev => ({ ...prev, [saved]: record.name }));
+      setActive(getSoundscapeType());
+      setPlaying(getPlayingState());
+      setPlayingSlotId(saved);
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 外部停止（比如休息结束）时同步 UI
+  useEffect(() => {
+    const i = setInterval(() => {
+      const isPlaying = getPlayingState();
+      setPlaying(isPlaying);
+      setActive(getSoundscapeType());
+      if (!isPlaying) setPlayingSlotId('');
+    }, 500);
+    return () => clearInterval(i);
+  }, []);
+
+  const stopAll = () => {
+    stopSoundscape();
+    setPlaying(false);
+    setActive('none');
+    setPlayingSlotId('');
+    localStorage.removeItem('habit-music-active');
+  };
+
+  const toggleFixed = (type: SoundscapeType) => {
+    if (active === type && playing) {
+      stopAll();
       return;
     }
-    // 未上传 → 弹出文件选择
-    pendingId.current = slot.id;
+    startSoundscape(type);
+    setPlaying(true);
+    setActive(type);
+    setPlayingSlotId('');
+    localStorage.removeItem('habit-music-active');
+  };
+
+  const handleLocal = async (slotId: string) => {
+    const slot = UPLOAD_SLOTS.find(s => s.id === slotId);
+    if (!slot) return;
+    if (active === slot.type && playing) {
+      stopAll();
+      return;
+    }
+    const record = await loadTrack(slotId);
+    if (!record) {
+      setNames(prev => {
+        const next = { ...prev };
+        delete next[slotId];
+        return next;
+      });
+      return;
+    }
+    playTrack(slotId, record.name, record.blob);
+    setActive(slot.type);
+    setPlaying(true);
+    setPlayingSlotId(slotId);
+    localStorage.setItem('habit-music-active', slotId);
+  };
+
+  const replaceTrack = (slotId: string) => {
+    pendingId.current = slotId;
     fileRef.current?.click();
   };
 
-  // 长按/右键更换音乐
-  const handleReplace = (slotId: string) => {
-    pendingId.current = slotId;
+  const handleAdd = () => {
+    if (Object.keys(names).length >= MAX_LOCAL) {
+      showToast(`本地音乐最多 ${MAX_LOCAL} 首，长按已上传的可以换掉`);
+      return;
+    }
+    const free = UPLOAD_SLOTS.find(s => !names[s.id]);
+    if (!free) {
+      showToast('没有空位了，长按本地音乐可以更换');
+      return;
+    }
+    pendingId.current = free.id;
     fileRef.current?.click();
   };
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     const id = pendingId.current;
     const slot = UPLOAD_SLOTS.find(s => s.id === id);
-    const label = slot?.label || id;
-
-    await saveTrack(id, label, file);
-    playTrack(id, label, file);
-    setActive(slot?.type || 'none'); setPlaying(true);
-    setUploaded(prev => new Set([...prev, id]));
+    if (!slot) return;
+    const name = file.name.replace(/\.[^.]+$/, '').trim() || slot.label;
+    try {
+      await saveTrack(id, name, file);
+    } catch {
+      showToast('音乐没存进去，可能空间不足');
+      return;
+    }
+    playTrack(id, name, file);
+    setNames(prev => ({ ...prev, [id]: name }));
+    setActive(slot.type);
+    setPlaying(true);
+    setPlayingSlotId(id);
     localStorage.setItem('habit-music-active', id);
-    e.target.value = '';
+    pendingId.current = '';
   };
 
-  useEffect(() => {
-    const i = setInterval(() => {
-      setPlaying(getPlayingState());
-      setActive(getSoundscapeType());
-    }, 500);
-    return () => clearInterval(i);
-  }, []);
+  // 本地曲目按存储顺序排在固定曲目后面；重名加 (2)(3)
+  const used = new Set(FIXED.map(i => i.label));
+  const localTracks: Track[] = UPLOAD_SLOTS
+    .filter(s => !!names[s.id])
+    .map(s => {
+      const raw = names[s.id];
+      let label = raw;
+      let n = 2;
+      while (used.has(label)) label = `${raw} (${n++})`;
+      used.add(label);
+      return { type: s.type, icon: '🎵', label, kind: 'local' as const, slotId: s.id };
+    });
 
-  // 当前播放的曲目属于哪个分组：切换分组时用一个小绿点提示「音乐还在响」
-  const activeTab: MusicTab | null = active === 'none'
-    ? null
-    : active.startsWith('slot')
-      ? 'upload'
-      : active.startsWith('weapp-')
-        ? 'weapp'
-        : 'builtin';
+  const tracks: Track[] = [
+    ...FIXED.map(i => ({ ...i, kind: 'fixed' as const })),
+    ...localTracks,
+  ];
+  const localCount = localTracks.length;
+  const countLabel = localCount > MAX_LOCAL ? `本地 ${localCount}` : `本地 ${localCount}/${MAX_LOCAL}`;
+  const activeLabel = playing ? tracks.find(t => t.type === active)?.label || '' : '';
 
-  const builtinButton = (o: { type: SoundscapeType; icon: string; label: string }) => (
-    <button key={o.type} onClick={() => toggleBuiltin(o.type)}
-      className={`flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl transition-all text-xs ${
-        active === o.type && playing
-          ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 scale-105 shadow-sm'
+  const trackButton = (track: Track) => {
+    const isActive = active === track.type && playing;
+    const isLocal = track.kind === 'local';
+    const className = `flex w-full flex-col items-center gap-0.5 rounded-xl px-0.5 py-1 transition-all ${
+      isActive
+        ? isLocal
+          ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 shadow-sm'
+          : 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 shadow-sm'
+        : isLocal
+          ? 'text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20'
           : 'text-[var(--muted)] hover:bg-[var(--surface-2)]'
-      }`}
-      title={o.label}
-    >
-      <span className="text-lg">{o.icon}</span>
-      <span className="text-[10px]">{o.label}</span>
-    </button>
-  );
+    }`;
+    const title = isLocal
+      ? `${track.label}（点击播放/停止，长按/右键更换）`
+      : track.title || track.label;
+    return (
+      <button key={track.type} onClick={() => isLocal ? handleLocal(track.slotId!) : toggleFixed(track.type)}
+        onContextMenu={isLocal ? (e) => { e.preventDefault(); replaceTrack(track.slotId!); } : undefined}
+        className={className}
+        title={title}
+        aria-pressed={isActive}
+      >
+        <span className="text-lg leading-none">{track.icon}</span>
+        <span className="w-full truncate text-center text-[10px] leading-tight">{track.label}</span>
+      </button>
+    );
+  };
 
   return (
     <div className="ht-card p-2.5">
-      {/* 分组切换：小程序 6 首 / App 内置 / 我的上传 */}
-      <div className="flex items-center justify-center gap-1 pb-2">
-        {TABS.map(t => (
-          <button key={t.key} onClick={() => setTab(t.key)}
-            className={`relative px-2.5 py-1 rounded-full text-[11px] transition-all ${
-              tab === t.key
-                ? 'bg-indigo-500 text-white shadow-sm'
-                : 'text-[var(--muted)] hover:bg-[var(--surface-2)]'
-            }`}
-          >
-            {t.label}
-            {activeTab === t.key && playing && (
-              <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            )}
-          </button>
-        ))}
-      </div>
-
-      <div className="flex items-center gap-1 justify-center flex-wrap">
-        {tab === 'weapp' && WEAPP_MUSIC.map(builtinButton)}
-        {tab === 'builtin' && BUILTIN.map(builtinButton)}
-
-        {/* 上传槽 */}
-        {tab === 'upload' && UPLOAD_SLOTS.map(s => (
-          <button key={s.id}
-            onClick={() => handleUploadSlot(s)}
-            onContextMenu={(e) => { e.preventDefault(); if (uploaded.has(s.id)) handleReplace(s.id); }}
-            className={`relative flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl transition-all text-xs ${
-              active === s.type && playing
-                ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 scale-105 shadow-sm'
-                : uploaded.has(s.id)
-                  ? 'text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20'
-                  : 'text-[var(--muted-2)] hover:bg-[var(--surface-2)]'
-            }`}
-            title={uploaded.has(s.id) ? `${s.label}（已就绪，右键/长按更换）` : `上传 ${s.label}`}
-          >
-            <span className="text-lg">{uploaded.has(s.id) ? s.icon : '➕'}</span>
-            <span className="text-[10px]">{s.label}</span>
-            {uploaded.has(s.id) && active !== s.type && (
-              <span className="absolute top-0 right-0 text-[8px]">🔄</span>
-            )}
-          </button>
-        ))}
-
-        <input ref={fileRef} type="file" accept="audio/*" onChange={handleFile} className="hidden" />
-      </div>
-
-      {playing && (
-        <div className="flex items-center justify-center gap-1 pt-2 mt-1.5 border-t border-[var(--border)]">
+      <div className="flex items-center gap-1.5 pb-1.5">
+        <span className="shrink-0 text-[11px] font-medium text-[var(--text-2)]">🎵 背景音乐</span>
+        {activeLabel && (
+          <span className="min-w-0 truncate text-[10px] text-emerald-600">· {activeLabel}</span>
+        )}
+        <div className="flex-1" />
+        <span className="shrink-0 text-[10px] text-[var(--muted)]">{countLabel}</span>
+        {playing && playingSlotId && (
           <button
-            onClick={() => { stopSoundscape(); setPlaying(false); setActive('none'); setPlayingSlotId(''); localStorage.removeItem('habit-music-active'); }}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 text-[11px] transition-all"
+            onClick={() => replaceTrack(playingSlotId)}
+            className="shrink-0 rounded-lg px-1.5 py-0.5 text-[10px] text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20"
+            title="更换当前本地音乐"
           >
-            <span>⏹</span>
-            <span>停止</span>
+            🔄 更换
           </button>
-          {playingSlotId && (
-            <button
-              onClick={() => { pendingId.current = playingSlotId; fileRef.current?.click(); }}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/20 text-[11px] transition-all"
-              title="更换当前音乐"
-            >
-              <span>🔄</span>
-              <span>更换</span>
-            </button>
-          )}
-        </div>
-      )}
+        )}
+        {playing && (
+          <button
+            onClick={stopAll}
+            className="shrink-0 rounded-lg px-1.5 py-0.5 text-[10px] text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20"
+          >
+            ⏹ 停止
+          </button>
+        )}
+      </div>
+
+      <div className="grid grid-cols-6 gap-1">
+        {tracks.map(trackButton)}
+        {localCount < MAX_LOCAL && (
+          <button
+            onClick={handleAdd}
+            className="flex w-full flex-col items-center gap-0.5 rounded-xl border border-dashed border-[var(--border-2)] px-0.5 py-1 text-[var(--muted)] transition-all hover:border-emerald-300 hover:text-emerald-600"
+            title={`添加本地音乐（最多 ${MAX_LOCAL} 首）`}
+          >
+            <span className="text-lg leading-none">＋</span>
+            <span className="w-full truncate text-center text-[10px] leading-tight">本地音乐</span>
+          </button>
+        )}
+      </div>
+
+      <input ref={fileRef} type="file" accept="audio/*" onChange={handleFile} className="hidden" />
     </div>
   );
 }
