@@ -79,12 +79,14 @@ body {
   * { background-attachment: scroll !important; }
 }
 
-/* 按钮点击反馈：按压时轻微变暗，配合 utils/feedback.ts 的震动 */
-button, a, [role="button"] {
+/* 按钮点击反馈：即时按压缩放 + 轻微变暗，配合 utils/feedback.ts 的震动和轻触音效 */
+button, a, [role="button"], [data-tap] {
   -webkit-tap-highlight-color: transparent;
+  transition: transform 80ms ease, filter 80ms ease;
 }
-button:active, a:active, [role="button"]:active {
-  filter: brightness(0.85);
+button:not(:disabled):active, a:active, [role="button"]:active, [data-tap]:active {
+  transform: scale(0.96);
+  filter: brightness(0.92);
 }
 
 /* ===== 淡黄纸感 UI：与小程序共用同一套 CSS 变量 ===== */

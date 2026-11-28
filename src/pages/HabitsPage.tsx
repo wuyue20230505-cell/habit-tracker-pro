@@ -8,7 +8,7 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import { normalizeHabitColor } from '../utils/colors';
 
 export default function HabitsPage() {
-  const { state, addHabit, dispatch } = useApp();
+  const { state, addHabit, moveHabit, dispatch } = useApp();
   const { isPro, checkHabitLimit } = useProCtx();
   const [formOpen, setFormOpen] = useState(false);
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
@@ -64,8 +64,8 @@ export default function HabitsPage() {
           />
         ) : (
           <div className={`space-y-2.5 ${formOpen ? 'hidden' : ''}`}>
-            {activeHabits.map((h) => (
-              <div key={h.id} className="ht-card p-4">
+            {activeHabits.map((h, idx) => (
+              <div key={h.id} className="ht-card p-3.5">
                 <div className="flex items-center gap-3">
                   <div
                     className="w-11 h-11 rounded-xl flex items-center justify-center text-xl shrink-0 overflow-hidden"
@@ -78,33 +78,60 @@ export default function HabitsPage() {
                     )}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <h3 className="font-medium text-sm truncate" style={{ color: 'var(--text)' }}>{h.name}</h3>
-                    <p className="text-[11px] mt-0.5" style={{ color: 'var(--muted)' }}>
+                    <h3 className="font-semibold text-sm truncate" style={{ color: 'var(--text)' }}>{h.name}</h3>
+                    <p className="text-[11px] mt-0.5 truncate" style={{ color: 'var(--muted)' }}>
                       {freqText(h)}
                       {h.frequency.type === 'daily' && (h.excludeHolidays || h.excludeWeekends) ? ' · 除节假日周末' : ''}
+                      {h.usePomodoro ? ` · 🍅${h.pomodoroMinutes ?? 25}分钟` : ''}
                       {h.unit ? ` · 每次 ${h.amountPerCheckin ?? 1}${h.unit}` : ''}
                       {h.reminder?.enabled ? ` · ⏰${h.reminder.time}` : ''}
                     </p>
                   </div>
-                  <button
-                    onClick={() => { setEditingHabit(h); setFormOpen(true); }}
-                    className="ht-btn !px-2.5"
-                  >
-                    编辑
-                  </button>
-                  <button
-                    onClick={() => dispatch({ type: 'ARCHIVE_HABIT', payload: h.id })}
-                    className="ht-btn !px-2.5"
-                  >
-                    归档
-                  </button>
-                  <button
-                    onClick={() => setDeletingId(h.id)}
-                    className="text-xs px-2.5 py-1.5 rounded-lg text-red-500"
-                    style={{ background: 'rgba(239,68,68,.08)' }}
-                  >
-                    删除
-                  </button>
+                </div>
+
+                {/* 操作栏独立成行：窄屏不挤压习惯名称，并补齐上下排序 */}
+                <div className="flex items-center justify-between gap-2 mt-3 pt-2.5 border-t border-[var(--border)]">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => moveHabit(h.id, -1)}
+                      disabled={idx === 0}
+                      className="ht-btn !px-2.5 !py-1 disabled:opacity-35"
+                      aria-label="上移"
+                      title="上移"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      onClick={() => moveHabit(h.id, 1)}
+                      disabled={idx === activeHabits.length - 1}
+                      className="ht-btn !px-2.5 !py-1 disabled:opacity-35"
+                      aria-label="下移"
+                      title="下移"
+                    >
+                      ↓
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => { setEditingHabit(h); setFormOpen(true); }}
+                      className="ht-btn !px-2.5 !py-1"
+                    >
+                      编辑
+                    </button>
+                    <button
+                      onClick={() => dispatch({ type: 'ARCHIVE_HABIT', payload: h.id })}
+                      className="ht-btn !px-2.5 !py-1"
+                    >
+                      归档
+                    </button>
+                    <button
+                      onClick={() => setDeletingId(h.id)}
+                      className="text-xs px-2.5 py-1 rounded-lg text-red-500 border border-red-200/60"
+                      style={{ background: 'rgba(239,68,68,.08)' }}
+                    >
+                      删除
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}
@@ -114,20 +141,20 @@ export default function HabitsPage() {
                 <h2 className="text-xs font-medium mb-2" style={{ color: 'var(--muted)' }}>已归档</h2>
                 <div className="space-y-2">
                   {archivedHabits.map((h) => (
-                    <div key={h.id} className="ht-surface p-4 flex items-center gap-3 opacity-60">
+                    <div key={h.id} className="ht-surface p-3.5 flex items-center gap-3 opacity-70">
                       <span className="text-xl">{h.emoji}</span>
-                      <div className="flex-1">
-                        <h3 className="text-sm line-through" style={{ color: 'var(--muted)' }}>{h.name}</h3>
+                      <div className="flex-1 min-w-0">
+                        <h3 className="text-sm line-through truncate" style={{ color: 'var(--muted)' }}>{h.name}</h3>
                       </div>
                       <button
                         onClick={() => dispatch({ type: 'ARCHIVE_HABIT', payload: h.id })}
-                        className="ht-btn !px-2.5"
+                        className="ht-btn !px-2.5 !py-1"
                       >
                         恢复
                       </button>
                       <button
                         onClick={() => setDeletingId(h.id)}
-                        className="text-xs px-2.5 py-1.5 rounded-lg text-red-500"
+                        className="text-xs px-2.5 py-1 rounded-lg text-red-500 border border-red-200/60"
                         style={{ background: 'rgba(239,68,68,.08)' }}
                       >
                         删除

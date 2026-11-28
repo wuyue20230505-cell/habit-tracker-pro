@@ -189,7 +189,7 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
               <label className="block text-sm font-medium text-[var(--text-2)]">图标</label>
               <span className="text-[11px] text-[var(--muted)]">可用 emoji，也可以上传图片</span>
             </div>
-            <EmojiPicker value={emoji} onChange={setEmoji} />
+            <EmojiPicker value={emoji} onChange={(e) => { setEmoji(e); setIconImage(''); }} variant="habit" hideLabel />
             <input
               ref={iconFileRef}
               type="file"
@@ -201,10 +201,10 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
                 e.currentTarget.value = '';
               }}
             />
-            <div className="flex items-center gap-2 mt-2">
+            <div className="flex items-center gap-2 mt-2.5">
               {iconImage ? (
                 <>
-                  <img src={iconImage} alt="习惯图标" className="w-10 h-10 rounded-xl object-cover border border-white/30" />
+                  <img src={iconImage} alt="习惯图标" className="w-10 h-10 rounded-xl object-cover border border-[var(--border-2)]" />
                   <button type="button" onClick={() => setIconImage('')} className="text-xs text-[var(--muted)] underline">
                     移除图片
                   </button>
@@ -214,7 +214,7 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
                   type="button"
                   onClick={() => iconFileRef.current?.click()}
                   disabled={iconBusy}
-                  className="px-3 py-1.5 rounded-lg bg-[var(--surface)] text-xs text-[var(--text)]"
+                  className="px-3 py-1.5 rounded-xl border border-[var(--border-2)] bg-[var(--surface)] text-xs text-[var(--text)]"
                 >
                   {iconBusy ? '处理中…' : '📷 上传图片'}
                 </button>
@@ -407,7 +407,7 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
             </button>
             <button
               type="submit"
-              className="flex-1 px-4 py-2.5 rounded-xl bg-indigo-500 text-[var(--text)] font-medium hover:bg-indigo-600 transition-colors"
+              className="flex-1 px-4 py-2.5 rounded-xl bg-indigo-500 text-white font-medium hover:bg-indigo-600 transition-colors"
             >
               {habit ? '保存' : '创建'}
             </button>

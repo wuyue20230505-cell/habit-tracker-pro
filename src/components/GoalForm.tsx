@@ -1,7 +1,7 @@
 // 目标表单组件 —— 创建/编辑共用
 
 import { useState, useEffect, useRef } from 'react';
-import EmojiPicker from './EmojiPicker';
+import EmojiPicker, { BUILD_EMOJIS, QUIT_EMOJIS } from './EmojiPicker';
 import DatePicker from './DatePicker';
 import { CATEGORY_COLORS } from '../utils/goals';
 import { fileToIconDataUrl } from '../utils/imageIcon';
@@ -86,7 +86,7 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
       setRemindEnabled(!!initial.remindEnabled);
     } else {
       setName('');
-      setEmoji('📖');
+      setEmoji('📚');
       setIconImage('');
       setCategory('学习');
       setMode('build');
@@ -114,14 +114,17 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
       setUnit('天');
       setTargetValue((v) => Math.max(1, v));
       if (!QUIT_CATEGORIES.includes(category)) setCategory('其他');
+      if (!QUIT_EMOJIS.includes(emoji)) setEmoji(QUIT_EMOJIS[0]);
     } else if (m === 'quit-quota') {
       setUnit('次');
       setUseEndDate(true);
       setEndDate((d) => d || addMonthsLocal(todayLocal(), 3));
       if (!QUIT_CATEGORIES.includes(category)) setCategory('其他');
+      if (!QUIT_EMOJIS.includes(emoji)) setEmoji(QUIT_EMOJIS[0]);
     } else {
       setTargetValue((v) => Math.max(1, v));
       if (!BUILD_CATEGORIES.includes(category)) setCategory('其他');
+      if (!BUILD_EMOJIS.includes(emoji)) setEmoji(BUILD_EMOJIS[0]);
     }
   };
 
@@ -209,8 +212,12 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
             </div>
           </div>
 
-          {/* 预设图标 */}
-          <EmojiPicker value={emoji} onChange={(e) => { setEmoji(e); setIconImage(''); }} />
+          {/* 预设图标：养成与戒除分别展示不同图标集 */}
+          <EmojiPicker
+            value={emoji}
+            onChange={(e) => { setEmoji(e); setIconImage(''); }}
+            variant={isQuit ? 'quit' : 'build'}
+          />
 
           {/* 自选图标 */}
           <div>
@@ -227,7 +234,7 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
                 type="button"
                 onClick={() => fileRef.current?.click()}
                 disabled={iconBusy}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--surface)] hover:bg-[var(--surface-2)] text-sm"
+                className="flex items-center gap-2 px-4 py-2 rounded-xl border border-[var(--border-2)] bg-[var(--surface)] hover:bg-[var(--surface-2)] text-sm"
               >
                 <span>📷</span>
                 <span>{iconBusy ? '处理中…' : '选图片'}</span>
@@ -236,30 +243,37 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
                 <button
                   type="button"
                   onClick={() => setIconImage('')}
-                  className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--surface)] hover:bg-[var(--surface-2)] text-sm"
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl border border-[var(--border-2)] bg-[var(--surface)] hover:bg-[var(--surface-2)] text-sm"
                 >
-                  <img src={iconImage} className="w-5 h-5 rounded object-cover" alt="" />
+                  <img src={iconImage} className="w-5 h-5 rounded object-cover border border-[var(--border-2)]" alt="" />
                   <span>✕ 清除</span>
                 </button>
               )}
             </div>
           </div>
 
-          {/* 分类 */}
+          {/* 分类：单行展示，每个分类带清晰框线 */}
           <div>
             <label className="block text-sm font-medium text-[var(--text-2)] mb-2">分类</label>
-            <div className="flex flex-wrap gap-2">
-              {categories.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setCategory(c)}
-                  className="flex-1 min-w-[4.5rem] text-center py-2 rounded-xl text-sm font-medium transition-all"
-                  style={category === c ? { background: CATEGORY_COLORS[c], color: '#fff' } : {}}
-                >
-                  {c}
-                </button>
-              ))}
+            <div className={`grid gap-1.5 ${categories.length === 6 ? 'grid-cols-6' : 'grid-cols-5'}`}>
+              {categories.map((c) => {
+                const active = category === c;
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setCategory(c)}
+                    className={`text-center py-2 px-1 rounded-xl text-xs font-medium whitespace-nowrap border transition-all ${
+                      active
+                        ? 'text-white shadow-sm'
+                        : 'border-[var(--border-2)] bg-[var(--surface)] text-[var(--text-2)] hover:bg-[var(--surface-2)]'
+                    }`}
+                    style={active ? { background: CATEGORY_COLORS[c], borderColor: CATEGORY_COLORS[c] } : undefined}
+                  >
+                    {c}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -416,7 +430,7 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
             </button>
             <button
               type="submit"
-              className="flex-1 px-4 py-2.5 rounded-xl bg-indigo-500 text-[var(--text)] font-medium hover:bg-indigo-600 transition-colors"
+              className="flex-1 px-4 py-2.5 rounded-xl bg-indigo-500 text-white font-medium hover:bg-indigo-600 transition-colors"
             >
               {initial ? '保存' : '创建'}
             </button>
