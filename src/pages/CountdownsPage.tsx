@@ -20,7 +20,7 @@ export default function CountdownsPage() {
   const pastList: Countdown[] = [];
 
   for (const c of state.countdowns) {
-    const { isPast } = calcDays(c.targetDate, c.repeat, skipOf(c));
+    const { isPast } = calcDays(c.targetDate, c.repeat, skipOf(c), c.calendarType);
     if (isPast && c.repeat === 'none') {
       pastList.push(c);
     } else {
@@ -32,15 +32,16 @@ export default function CountdownsPage() {
   const sortActive = (list: Countdown[]) => [...list].sort((a, b) => {
     if (a.pinned && !b.pinned) return -1;
     if (!a.pinned && b.pinned) return 1;
-    const da = calcDays(a.targetDate, a.repeat, skipOf(a));
-    const db = calcDays(b.targetDate, b.repeat, skipOf(b));
+    const da = calcDays(a.targetDate, a.repeat, skipOf(a), a.calendarType);
+    const db = calcDays(b.targetDate, b.repeat, skipOf(b), b.calendarType);
     return da.days - db.days;
   });
 
+  // 最近过期的排前面（已过天数越少越靠前）
   const sortPast = (list: Countdown[]) => [...list].sort((a, b) => {
-    const da = calcDays(a.targetDate, a.repeat, skipOf(a));
-    const db = calcDays(b.targetDate, b.repeat, skipOf(b));
-    return db.days - da.days;
+    const da = calcDays(a.targetDate, a.repeat, skipOf(a), a.calendarType);
+    const db = calcDays(b.targetDate, b.repeat, skipOf(b), b.calendarType);
+    return da.days - db.days;
   });
 
   const activeSorted = sortActive(activeList);
@@ -48,8 +49,8 @@ export default function CountdownsPage() {
   const displayList = showPast ? pastSorted : activeSorted;
 
   const renderCard = (c: Countdown) => {
-    const { days, isPast, label, nextDate } = calcDays(c.targetDate, c.repeat, skipOf(c));
-    const tomorrow = !isPast && isTomorrow(c.targetDate, c.repeat);
+    const { days, isPast, label, nextDate } = calcDays(c.targetDate, c.repeat, skipOf(c), c.calendarType);
+    const tomorrow = !isPast && isTomorrow(c.targetDate, c.repeat, c.calendarType);
     const skipActive = !!(c.skipHolidays || c.skipWeekends);
 
     const displayDate = c.repeat !== 'none' ? nextDate : c.targetDate;

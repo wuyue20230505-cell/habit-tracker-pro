@@ -10,20 +10,18 @@ import {
 import MusicPicker from '../components/MusicPicker';
 
 export default function PomodoroTimerPage() {
-  const { state, stopPomodoro, startBreak, addCheckin, addPomodoroRecord } = useApp();
+  const { state, stopPomodoro, pausePomodoro, resumePomodoro, startBreak, addCheckin, addPomodoroRecord } = useApp();
   const navigate = useNavigate();
   const { activePomodoro } = state;
 
   const [timeLeft, setTimeLeft] = useState(0);
   const [isRunning, setIsRunning] = useState(true);
-  const [isPaused, setIsPaused] = useState(false);
-  const [pausedTime, setPausedTime] = useState(0);
   const intervalRef = useRef<number | null>(null);
   const pomoRef = useRef(activePomodoro);
   pomoRef.current = activePomodoro;
-  // 剩余秒数用 ref 追踪：副作用（打卡/记录/切休息）必须放在 setState updater 之外，
-  // 否则 React（StrictMode/并发重渲染）会重复执行 updater 导致记录双倍
-  const timeLeftRef = useRef(0);
+  const firedKeyRef = useRef('');
+
+  const isPaused = !!activePomodoro?.pausedAt;
 
   useEffect(() => {
     if (!activePomodoro) navigate('/checkin', { replace: true });
@@ -31,33 +29,38 @@ export default function PomodoroTimerPage() {
 
   useEffect(() => {
     if (!activePomodoro) return;
-    if (isPaused) return;
 
     const phaseDuration = activePomodoro.isBreak
       ? activePomodoro.breakMinutes * 60
       : activePomodoro.workMinutes * 60;
-    // 暂停恢复用冻结时间
-    const remaining = pausedTime > 0 ? pausedTime
-      : Math.max(0, phaseDuration - Math.floor((Date.now() - activePomodoro.phaseStartedAt) / 1000));
-    timeLeftRef.current = remaining;
-    setTimeLeft(remaining);
-    if (pausedTime > 0) setPausedTime(0);
-    setIsRunning(true);
 
-    const id = window.setInterval(() => {
-      const next = timeLeftRef.current - 1;
-      timeLeftRef.current = next;
-      setTimeLeft(Math.max(0, next));
-      if (next <= 0) {
-        clearInterval(id);
+    const calcRemaining = (nowMs: number) =>
+      Math.max(0, phaseDuration - Math.floor((nowMs - activePomodoro.phaseStartedAt) / 1000));
+
+    // 暂停状态：冻结在 pausedAt 时刻的剩余秒数
+    if (activePomodoro.pausedAt) {
+      setTimeLeft(calcRemaining(activePomodoro.pausedAt));
+      setIsRunning(false);
+      return;
+    }
+
+    const tick = () => {
+      const p = pomoRef.current;
+      if (!p || p.pausedAt) return;
+      const remaining = calcRemaining(Date.now());
+      setTimeLeft(remaining);
+      if (remaining <= 0) {
+        if (intervalRef.current) clearInterval(intervalRef.current);
         setIsRunning(false);
-        // 副作用在 updater 外，只执行一次
-        const p = pomoRef.current;
-        if (!p) return;
+        const key = `${p.phaseStartedAt}-${p.isBreak ? 'b' : 'w'}`;
+        if (firedKeyRef.current === key) return;
+        firedKeyRef.current = key;
         if (!p.isBreak) {
-          // 翻到过去日期启动的番茄钟，完成时记回启动那天
-          addCheckin(p.habitId, p.date);
-          addPomodoroRecord(p.workMinutes, undefined, p.date);
+          // 目标专注和自由专注不写入习惯打卡记录
+          if (!p.goalId && p.habitId !== 'free-focus') {
+            addCheckin(p.habitId, p.date);
+          }
+          addPomodoroRecord(p.workMinutes, p.goalId || (p.habitId !== 'free-focus' ? p.habitId : undefined), p.date);
           playDingSound();
           startBreak();
           startSoundscape('mariage');
@@ -66,19 +69,21 @@ export default function PomodoroTimerPage() {
           stopSoundscape();
         }
       }
-    }, 1000);
+    };
+
+    setIsRunning(true);
+    tick();
+    const id = window.setInterval(tick, 500);
     intervalRef.current = id;
     return () => clearInterval(id);
-  }, [activePomodoro?.phaseStartedAt, activePomodoro?.isBreak, isPaused]);
+  }, [activePomodoro?.phaseStartedAt, activePomodoro?.isBreak, activePomodoro?.pausedAt]);
 
   const handlePause = () => {
     if (isPaused) {
-      setTimeLeft(pausedTime);
-      setIsPaused(false);
+      resumePomodoro();
       setVolume(0.4);
     } else {
-      setPausedTime(timeLeft);
-      setIsPaused(true);
+      pausePomodoro();
       setVolume(0);
     }
   };

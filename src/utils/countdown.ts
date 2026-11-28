@@ -1,7 +1,8 @@
 // 倒数日工具
 
-import type { CountdownRepeat } from '../types'
+import type { CalendarType, CountdownRepeat } from '../types'
 import { countWorkdaysBetween } from './holidays'
+import { solarToLunar } from './lunar'
 
 /** 本地时区今天日期 (YYYY-MM-DD) —— 不用 date.ts 的 UTC 版 */
 function todayLocal(): string {
@@ -65,6 +66,36 @@ export function nextMonthlyDate(fromDate: string, day: number): string {
   return toDateStr(next)
 }
 
+/** 下一次「每年农历 lunarMonth 月 lunarDay 日」（从 fromDate 起含当天） */
+function nextLunarYearlyDate(fromDate: string, lunarMonth: number, lunarDay: number): string {
+  const start = new Date(fromDate + 'T00:00:00')
+  for (let i = 0; i < 400; i++) {
+    const check = new Date(start)
+    check.setDate(check.getDate() + i)
+    const s = toDateStr(check)
+    try {
+      const lunar = solarToLunar(s)
+      if (lunar.month === lunarMonth && lunar.day === lunarDay && !lunar.isLeap) return s
+    } catch { /* continue */ }
+  }
+  return fromDate
+}
+
+/** 下一次「每月农历 lunarDay 日」（从 fromDate 起含当天） */
+function nextLunarMonthlyDate(fromDate: string, lunarDay: number): string {
+  const start = new Date(fromDate + 'T00:00:00')
+  for (let i = 0; i < 65; i++) {
+    const check = new Date(start)
+    check.setDate(check.getDate() + i)
+    const s = toDateStr(check)
+    try {
+      const lunar = solarToLunar(s)
+      if (lunar.day === lunarDay && !lunar.isLeap) return s
+    } catch { /* continue */ }
+  }
+  return fromDate
+}
+
 /** (fromDate, toDate] 区间（不含 fromDate、含 toDate）的工作日数 */
 function workdaysAfter(fromDate: string, toDate: string): number {
   if (toDate <= fromDate) return 0
@@ -102,11 +133,12 @@ export const BORDER_COLORS = [
 /** 星期文本 */
 const WEEKDAY_NAMES = ['日', '一', '二', '三', '四', '五', '六']
 
-/** 计算距离下一次发生的天数（考虑重复规则；skip 开启时只统计工作日） */
+/** 计算距离下一次发生的天数（考虑重复规则、农历重复；skip 开启时只统计工作日） */
 export function calcDays(
   targetDate: string,
   repeat?: CountdownRepeat,
   skip?: CountdownSkip,
+  calendarType: CalendarType = 'solar',
 ): { days: number; isPast: boolean; label: string; nextDate: string } {
   const target = new Date(targetDate + 'T00:00:00')
   const now = new Date(todayLocal() + 'T00:00:00')
@@ -118,13 +150,31 @@ export function calcDays(
 
   // 对于重复事件，始终计算下一次发生日期
   if (repeat === 'yearly') {
-    const tMonth = target.getMonth() + 1
-    const tDay = target.getDate()
-    nextDate = nextYearlyDate(todayStr, tMonth, tDay)
+    if (calendarType === 'lunar') {
+      try {
+        const lunar = solarToLunar(targetDate)
+        nextDate = nextLunarYearlyDate(todayStr, lunar.month, lunar.day)
+      } catch {
+        nextDate = nextYearlyDate(todayStr, target.getMonth() + 1, target.getDate())
+      }
+    } else {
+      const tMonth = target.getMonth() + 1
+      const tDay = target.getDate()
+      nextDate = nextYearlyDate(todayStr, tMonth, tDay)
+    }
     diff = Math.floor((new Date(nextDate + 'T00:00:00').getTime() - now.getTime()) / 86400000)
   } else if (repeat === 'monthly') {
-    const tDay = target.getDate()
-    nextDate = nextMonthlyDate(todayStr, tDay)
+    if (calendarType === 'lunar') {
+      try {
+        const lunar = solarToLunar(targetDate)
+        nextDate = nextLunarMonthlyDate(todayStr, lunar.day)
+      } catch {
+        nextDate = nextMonthlyDate(todayStr, target.getDate())
+      }
+    } else {
+      const tDay = target.getDate()
+      nextDate = nextMonthlyDate(todayStr, tDay)
+    }
     diff = Math.floor((new Date(nextDate + 'T00:00:00').getTime() - now.getTime()) / 86400000)
   } else if (repeat === 'weekly') {
     const tDayOfWeek = target.getDay()
@@ -153,17 +203,17 @@ export function calcDays(
 }
 
 /** 获取下一次发生日期（用于表单保存时构造 targetDate） */
-export function getNextOccurrence(dateStr: string, repeat: CountdownRepeat): string {
+export function getNextOccurrence(dateStr: string, repeat: CountdownRepeat, calendarType: CalendarType = 'solar'): string {
   if (!repeat || repeat === 'none') return dateStr
-  const result = calcDays(dateStr, repeat)
+  const result = calcDays(dateStr, repeat, undefined, calendarType)
   return result.nextDate
 }
 
 /** 判断下一次发生是否是明天 */
-export function isTomorrow(targetDate: string, repeat?: CountdownRepeat): boolean {
+export function isTomorrow(targetDate: string, repeat?: CountdownRepeat, calendarType: CalendarType = 'solar'): boolean {
   if (!targetDate) return false
   if (repeat && repeat !== 'none') {
-    const { days } = calcDays(targetDate, repeat)
+    const { days } = calcDays(targetDate, repeat, undefined, calendarType)
     return days === 1
   }
   const target = new Date(targetDate + 'T00:00:00')

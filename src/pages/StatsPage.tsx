@@ -121,10 +121,12 @@ export default function StatsPage() {
     return { target: Math.round(target), done, rate: target > 0 ? Math.round((done / target) * 100) : 0 };
   }, [activeHabits, state.checkins, yearPrefix]);
 
-  // 本周完成率
+  // 本周完成率：月习惯按周折算（÷ 4.3），不再把整月目标算进单周
   const weekTarget = useMemo(() => activeHabits.reduce((sum, h) => {
     const cap = h.dailyGoal ?? 1;
-    return sum + (h.frequency.type === 'daily' ? cap * 7 : h.frequency.count * cap);
+    if (h.frequency.type === 'daily') return sum + cap * 7;
+    if (h.frequency.type === 'monthly') return sum + Math.max(1, Math.round(h.frequency.count / 4.3)) * cap;
+    return sum + h.frequency.count * cap;
   }, 0), [activeHabits]);
 
   const weekDone = useMemo(() => activeHabits.reduce((sum, h) => {
@@ -257,25 +259,9 @@ export default function StatsPage() {
   return (
     <div className="ht-page">
       <div className="ht-wrap">
-        {/* 标题 + 数据入口（与小程序统计页一致） */}
-        <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
+        {/* 标题（备份卡片在下方、反馈入口在顶栏，不再重复堆砌按钮） */}
+        <div className="flex items-center justify-between mb-3">
           <h1 className="ht-title">数据统计</h1>
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={() => navigate('/backup')}
-              className="rounded-xl px-2.5 py-1.5 text-white text-[11px] font-semibold active:scale-95 transition-transform shrink-0"
-              style={{ background: 'var(--accent)' }}
-            >
-              💾 数据备份
-            </button>
-            <button
-              onClick={() => navigate('/feedback')}
-              className="rounded-xl px-2.5 py-1.5 text-[11px] font-medium active:scale-95 transition-transform shrink-0"
-              style={{ background: 'var(--surface)', color: 'var(--red)', border: '1px solid var(--border)' }}
-            >
-              📞 联系
-            </button>
-          </div>
         </div>
 
         {/* 排行榜：保持醒目入口 */}

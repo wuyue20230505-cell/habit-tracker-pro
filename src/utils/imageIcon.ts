@@ -30,6 +30,33 @@ export async function fileToIconDataUrl(file: File, size = 128): Promise<string>
   return canvas.toDataURL('image/jpeg', 0.85);
 }
 
+/** 压缩倒数日等封面大图为可持久化的 data URL，避免 blob: 链接卸载后失效 */
+export async function fileToCoverDataUrl(file: File, maxWidth = 720, maxHeight = 480): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('请选择图片文件');
+  }
+  if (file.size > MAX_INPUT_BYTES) {
+    throw new Error('图片太大（超过 12MB）');
+  }
+
+  const bitmap = await loadBitmap(file);
+  const ratio = Math.min(1, maxWidth / bitmap.width, maxHeight / bitmap.height);
+  const w = Math.max(1, Math.round(bitmap.width * ratio));
+  const h = Math.max(1, Math.round(bitmap.height * ratio));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('当前设备不支持图片处理');
+
+  ctx.drawImage(bitmap, 0, 0, w, h);
+  if ('close' in bitmap) bitmap.close();
+
+  const webp = canvas.toDataURL('image/webp', 0.8);
+  if (webp.startsWith('data:image/webp')) return webp;
+  return canvas.toDataURL('image/jpeg', 0.82);
+}
+
 function loadBitmap(file: File): Promise<ImageBitmap | HTMLImageElement> {
   if (typeof createImageBitmap === 'function') {
     return createImageBitmap(file).catch(() => loadImageElement(file));

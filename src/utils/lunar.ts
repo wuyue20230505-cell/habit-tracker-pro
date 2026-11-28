@@ -34,7 +34,7 @@ export function solarToLunar(solarDate: string): LunarDate {
   const day = lunar.getDay()
   return {
     year, month, day, isLeap,
-    yearName: `${GAN[year % 10]}${ZHI[year % 12]}年`,
+    yearName: `${GAN[(year + 6) % 10]}${ZHI[(year + 8) % 12]}年`,
     monthName: isLeap ? `闰${LUNAR_MONTH_NAMES[month]}` : LUNAR_MONTH_NAMES[month],
     dayName: LUNAR_DAY_NAMES[day] || `${day}`,
   }

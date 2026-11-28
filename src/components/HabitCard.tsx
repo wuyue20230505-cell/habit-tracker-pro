@@ -23,16 +23,17 @@ export default function HabitCard({ habit, selectedDate }: Props) {
   const activePomo = state.activePomodoro?.habitId === habit.id ? state.activePomodoro : null;
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
-    if (!activePomo) return;
+    if (!activePomo || activePomo.pausedAt) return;
     const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
-  }, [activePomo?.phaseStartedAt, activePomo?.isBreak]);
+  }, [activePomo?.phaseStartedAt, activePomo?.isBreak, activePomo?.pausedAt]);
 
   const pomoPhaseDuration = activePomo
     ? (activePomo.isBreak ? activePomo.breakMinutes : activePomo.workMinutes) * 60
     : 0;
+  const pomoNow = activePomo?.pausedAt ?? now;
   const pomoRemaining = activePomo
-    ? Math.max(0, pomoPhaseDuration - Math.floor((now - activePomo.phaseStartedAt) / 1000))
+    ? Math.max(0, pomoPhaseDuration - Math.floor((pomoNow - activePomo.phaseStartedAt) / 1000))
     : 0;
   const pomoPct = pomoPhaseDuration > 0 ? (pomoRemaining / pomoPhaseDuration) * 100 : 0;
   const fmtTime = (s: number) => {
@@ -115,8 +116,9 @@ export default function HabitCard({ habit, selectedDate }: Props) {
 
   return (
     <div
+      data-tap
       onClick={handleCheckin}
-      className={`p-4 rounded-2xl transition-all active:scale-[0.99] ${
+      className={`p-4 rounded-2xl transition-all active:scale-[0.98] cursor-pointer ${
         todayDone ? 'shadow-sm' : ''
       }`}
       style={{
@@ -174,8 +176,8 @@ export default function HabitCard({ habit, selectedDate }: Props) {
       {activePomo && (
         <div className="mt-3">
           <div className="flex items-center justify-between text-[11px] mb-1">
-            <span style={{ color: activePomo.isBreak ? '#10b981' : '#6366f1' }}>
-              {activePomo.isBreak ? '☕ 休息中' : '🍅 专注中'}
+            <span style={{ color: activePomo.pausedAt ? '#f59e0b' : activePomo.isBreak ? '#10b981' : '#6366f1' }}>
+              {activePomo.pausedAt ? '⏸ 已暂停' : activePomo.isBreak ? '☕ 休息中' : '🍅 专注中'}
             </span>
             <span className="tabular-nums" style={{ color: 'var(--muted)' }}>{fmtTime(pomoRemaining)}</span>
           </div>

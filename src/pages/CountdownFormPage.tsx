@@ -12,6 +12,7 @@ import {
   requestNotificationPermission,
 } from '../utils/notifications';
 import { CARD_COLORS, BORDER_COLORS, nextMonthlyDate, nextYearlyDate } from '../utils/countdown';
+import { fileToCoverDataUrl } from '../utils/imageIcon';
 import { lunarToSolar, solarToLunar, formatLunarDate, getLunarMonthName, getLunarDayName } from '../utils/lunar';
 import LunarCalendarPicker from '../components/LunarCalendarPicker';
 import MonthDayPicker from '../components/MonthDayPicker';
@@ -235,16 +236,16 @@ export default function CountdownFormPage() {
     }
   }, [id]);
 
-  // 清理 object URL
-  useEffect(() => {
-    return () => { if (image && image.startsWith('blob:')) URL.revokeObjectURL(image); };
-  }, [image]);
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.currentTarget.value = '';
     if (!file) return;
-    if (image && image.startsWith('blob:')) URL.revokeObjectURL(image);
-    setImage(URL.createObjectURL(file));
+    try {
+      // 压成可持久化的 data URL，避免 blob: 离开页面或刷新后失效
+      setImage(await fileToCoverDataUrl(file));
+    } catch (err: any) {
+      showToast(err?.message || '图片处理失败');
+    }
   };
 
   const handleSave = () => {
@@ -584,7 +585,7 @@ export default function CountdownFormPage() {
         {/* 边框颜色 */}
         <div className="mb-4">
           <label className="block text-sm font-medium text-[var(--text-2)] mb-2">边框颜色</label>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => setBorderColor('')}

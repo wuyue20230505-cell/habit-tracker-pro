@@ -214,7 +214,9 @@ export function isOverdue(g: Goal): boolean {
 }
 
 export function formatGoalRange(g: Goal): string {
-  const fmt = (s: string) => s.slice(5).replace('-', '-')
+  // 跨年时保留年份，与小程序一致
+  const sameYear = !g.endDate || g.startDate.slice(0, 4) === g.endDate.slice(0, 4)
+  const fmt = (s: string) => (sameYear ? s.slice(5) : s)
   const start = fmt(g.startDate)
   return g.endDate ? `${start} ~ ${fmt(g.endDate)}` : `${start} ~ 不限时`
 }

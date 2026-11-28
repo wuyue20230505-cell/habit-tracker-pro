@@ -14,7 +14,7 @@ import {
   openExactAlarmSettings,
   requestNotificationPermission,
 } from '../utils/notifications';
-import { formatDate } from '../utils/date';
+import { formatDate, formatLocalDate } from '../utils/date';
 import {
   CATEGORY_COLORS,
   goalProgress,
@@ -254,10 +254,11 @@ export default function GoalDetailPage() {
               </p>
               <div className="mt-2 space-y-1 text-xs text-[var(--muted)]">
                 <p>开始时间：{formatDate(goal.startDate)}</p>
-                <p>完成时间：{goal.completedAt ? formatDate(goal.completedAt.slice(0, 10)) : '-'}</p>
+                <p>完成时间：{goal.completedAt ? formatDate(formatLocalDate(new Date(goal.completedAt))) : '-'}</p>
                 <p>完成用时：{(() => {
                   const start = new Date(goal.startDate + 'T00:00:00');
-                  const end = goal.completedAt ? new Date(goal.completedAt.slice(0, 10) + 'T00:00:00') : new Date();
+                  const endStr = goal.completedAt ? formatLocalDate(new Date(goal.completedAt)) : todayLocal();
+                  const end = new Date(endStr + 'T00:00:00');
                   const d = Math.max(1, Math.floor((end.getTime() - start.getTime()) / 86400000));
                   return d >= 30 ? `${Math.floor(d / 30)} 个月 ${d % 30} 天` : `${d} 天`;
                 })()}</p>
@@ -308,13 +309,15 @@ export default function GoalDetailPage() {
               </button>
             )}
 
-            {/* 专注按钮 */}
-            <button
-              onClick={handleFocus}
-              className="w-full py-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] font-medium hover:bg-[var(--surface-2)] transition-colors"
-            >
-              🧘 专注
-            </button>
+            {/* 专注按钮：与小程序一致，仅养成型目标显示 */}
+            {!isQuit && (
+              <button
+                onClick={handleFocus}
+                className="w-full py-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] font-medium hover:bg-[var(--surface-2)] transition-colors"
+              >
+                🧘 专注
+              </button>
+            )}
 
             {/* 截止提醒 */}
             {goal.endDate && (

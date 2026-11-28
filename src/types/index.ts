@@ -48,6 +48,8 @@ export interface ActivePomodoro {
   totalCycles: number;  // completed work cycles
   isBreak: boolean;
   phaseStartedAt: number;
+  /** 暂停时的时间戳；存在时表示当前处于暂停状态 */
+  pausedAt?: number;
   goalId?: string;
   /** 启动时所在的打卡日期（翻到过去日期启动番茄钟时，完成要记回那一天） */
   date?: string;
@@ -148,10 +150,13 @@ export type AppAction =
   | { type: 'UPDATE_HABIT'; payload: Habit }
   | { type: 'DELETE_HABIT'; payload: string }
   | { type: 'ARCHIVE_HABIT'; payload: string }
+  | { type: 'MOVE_HABIT'; payload: { id: string; dir: -1 | 1 } }
   | { type: 'ADD_CHECKIN'; payload: { habitId: string; date: string } }
   | { type: 'REMOVE_CHECKIN'; payload: { habitId: string; date: string } }
   | { type: 'START_POMODORO'; payload: ActivePomodoro }
   | { type: 'STOP_POMODORO' }
+  | { type: 'PAUSE_POMODORO' }
+  | { type: 'RESUME_POMODORO' }
   | { type: 'START_BREAK' }
   | { type: 'INCREMENT_CYCLE' }
   | { type: 'ADD_POMODORO_RECORD'; payload: PomodoroRecord }

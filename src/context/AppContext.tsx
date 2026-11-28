@@ -52,13 +52,29 @@ function reducer(state: AppState, action: AppAction): AppState {
       };
     }
 
-    case 'ARCHIVE_HABIT':
+    case 'ARCHIVE_HABIT': {
+      const target = state.habits.find((h) => h.id === action.payload);
+      const willArchive = target ? !target.archived : false;
       return {
         ...state,
         habits: state.habits.map((h) =>
           h.id === action.payload ? { ...h, archived: !h.archived } : h
         ),
+        activePomodoro: willArchive && state.activePomodoro?.habitId === action.payload ? null : state.activePomodoro,
       };
+    }
+
+    case 'MOVE_HABIT': {
+      const { id, dir } = action.payload;
+      const arr = [...state.habits];
+      const i = arr.findIndex((h) => h.id === id);
+      if (i < 0) return state;
+      let j = i + dir;
+      while (j >= 0 && j < arr.length && arr[j].archived !== arr[i].archived) j += dir;
+      if (j < 0 || j >= arr.length) return state;
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+      return { ...state, habits: arr };
+    }
 
     case 'ADD_CHECKIN': {
       const { habitId, date } = action.payload;
@@ -87,16 +103,41 @@ function reducer(state: AppState, action: AppAction): AppState {
     case 'STOP_POMODORO':
       return { ...state, activePomodoro: null };
 
-    case 'START_BREAK':
-      if (!state.activePomodoro) return state;
+    case 'PAUSE_POMODORO':
+      if (!state.activePomodoro || state.activePomodoro.pausedAt) return state;
       return {
         ...state,
         activePomodoro: {
           ...state.activePomodoro,
+          pausedAt: Date.now(),
+        },
+      };
+
+    case 'RESUME_POMODORO': {
+      if (!state.activePomodoro || !state.activePomodoro.pausedAt) return state;
+      const pausedDuration = Math.max(0, Date.now() - state.activePomodoro.pausedAt);
+      const { pausedAt: _pausedAt, ...rest } = state.activePomodoro;
+      return {
+        ...state,
+        activePomodoro: {
+          ...rest,
+          phaseStartedAt: rest.phaseStartedAt + pausedDuration,
+        },
+      };
+    }
+
+    case 'START_BREAK': {
+      if (!state.activePomodoro) return state;
+      const { pausedAt: _pausedAt, ...rest } = state.activePomodoro;
+      return {
+        ...state,
+        activePomodoro: {
+          ...rest,
           isBreak: true,
           phaseStartedAt: Date.now(),
         },
       };
+    }
 
     case 'INCREMENT_CYCLE':
       if (!state.activePomodoro) return state;
@@ -190,12 +231,15 @@ interface AppContextType {
   state: AppState;
   dispatch: React.Dispatch<AppAction>;
   addHabit: (habit: Omit<Habit, 'id' | 'createdAt' | 'archived'>) => void;
+  moveHabit: (id: string, dir: -1 | 1) => void;
   addCheckin: (habitId: string, date?: string) => void;
   removeCheckin: (habitId: string, date?: string) => void;
   getCheckinCount: (habitId: string, date?: string) => number;
   isCheckedIn: (habitId: string, date?: string) => boolean;
-  startPomodoro: (habit: Habit, date: string) => void;
+  startPomodoro: (habit: Habit, date: string, isBreak?: boolean) => void;
   stopPomodoro: () => void;
+  pausePomodoro: () => void;
+  resumePomodoro: () => void;
   startBreak: () => void;
   incrementCycle: () => void;
   addPomodoroRecord: (minutes: number, habitId?: string, date?: string) => void;
@@ -223,6 +267,7 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
   const [stateSnapshot, dispatch] = useReducer(reducer, state);
   const cloudSynced = useRef(false);
   const cloudReady = useRef(false); // pullAll 完成后才允许 push
+  const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 最新状态 ref：连续 dispatch（如番茄钟完成时 打卡+记录+切休息 连发）时，
   // React 批量更新只保留最后一次 setState 直接值，会丢中间状态，
   // 必须用 ref 同步推进派生，确保每次 action 都基于最新状态
@@ -303,13 +348,15 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
     latestState.current = newState;
     dispatch(action);
     setState(newState);
-    // 登录后自动推送云端（防抖）
+    // 登录后自动推送云端（用 ref 真正防抖，避免每次渲染重建函数导致失效）
     if (supabase && cloudSynced.current) {
-      clearTimeout((persistDispatch as any)._t);
-      (persistDispatch as any)._t = setTimeout(() => {
+      if (pushTimerRef.current) clearTimeout(pushTimerRef.current);
+      pushTimerRef.current = setTimeout(() => {
+        pushTimerRef.current = null;
         if (cloudReady.current) {
+          const snap = latestState.current;
           // 后台同步失败不打扰用户；本地数据已由 useLocalStorage 落盘
-          pushAll(newState.habits, newState.checkins, newState.pomodoroRecords || [], newState.deletedHabitIds || [], newState.deletedCheckinIds || []).catch(() => {});
+          pushAll(snap.habits, snap.checkins, snap.pomodoroRecords || [], snap.deletedHabitIds || [], snap.deletedCheckinIds || []).catch(() => {});
         }
       }, 2000);
     }
@@ -325,6 +372,10 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
     persistDispatch({ type: 'ADD_HABIT', payload: habit });
   };
 
+  const moveHabit = (id: string, dir: -1 | 1) => {
+    persistDispatch({ type: 'MOVE_HABIT', payload: { id, dir } });
+  };
+
   // ── 同步排行榜 ────────────────────────────
   const syncLB = (habits: Habit[], checkins: Checkin[]) => {
     // 排行榜是锦上添花：网络失败静默跳过，不影响打卡
@@ -332,12 +383,21 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
   };
 
   const addCheckin = (habitId: string, date?: string) => {
+    const cur = latestState.current;
+    const d = date || today();
+    // 数据层不变量（对齐小程序）：禁止未来日期、禁止不存在的习惯 ID（如目标/自由专注）、禁止超过每日上限
+    if (d > today()) return;
+    const habit = cur.habits.find((h) => h.id === habitId);
+    if (!habit) return;
+    const cap = habit.dailyGoal ?? 1;
+    const existingCount = cur.checkins.filter((c) => c.habitId === habitId && c.date === d).length;
+    if (existingCount >= cap) return;
     persistDispatch({
       type: 'ADD_CHECKIN',
-      payload: { habitId, date: date || today() },
+      payload: { habitId, date: d },
     });
-    const cur = latestState.current;
-    syncLB(cur.habits, cur.checkins);
+    const next = latestState.current;
+    syncLB(next.habits, next.checkins);
   };
 
   const removeCheckin = (habitId: string, date?: string) => {
@@ -402,7 +462,7 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
     return false;
   };
 
-  const startPomodoro = (habit: Habit, date: string) => {
+  const startPomodoro = (habit: Habit, date: string, isBreak = false) => {
     const payload: ActivePomodoro = {
       habitId: habit.id,
       habitName: habit.name,
@@ -411,7 +471,7 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
       breakMinutes: habit.breakMinutes ?? 5,
       startedAt: Date.now(),
       totalCycles: 0,
-      isBreak: false,
+      isBreak,
       phaseStartedAt: Date.now(),
       date,
     };
@@ -420,6 +480,14 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
 
   const stopPomodoro = () => {
     persistDispatch({ type: 'STOP_POMODORO' });
+  };
+
+  const pausePomodoro = () => {
+    persistDispatch({ type: 'PAUSE_POMODORO' });
+  };
+
+  const resumePomodoro = () => {
+    persistDispatch({ type: 'RESUME_POMODORO' });
   };
 
   const startBreak = () => {
@@ -575,12 +643,15 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
         state: stateSnapshot,
         dispatch: persistDispatch,
         addHabit,
+        moveHabit,
         addCheckin,
         removeCheckin,
         getCheckinCount,
         isCheckedIn,
         startPomodoro,
         stopPomodoro,
+        pausePomodoro,
+        resumePomodoro,
         startBreak,
         incrementCycle,
         addPomodoroRecord,

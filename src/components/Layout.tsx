@@ -27,7 +27,7 @@ export default function Layout() {
 
   // 即将到期的提醒数量（与小程序底部导航角标一致）
   const alerts =
-    state.countdowns.filter((c) => c.remindEnabled && isTomorrow(c.targetDate, c.repeat)).length +
+    state.countdowns.filter((c) => c.remindEnabled && isTomorrow(c.targetDate, c.repeat, c.calendarType)).length +
     state.goals.filter((g) => g.remindEnabled && g.endDate && isTomorrow(g.endDate) && g.status === 'active').length;
 
   return (
