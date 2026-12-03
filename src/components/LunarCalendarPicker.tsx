@@ -1,5 +1,6 @@
 // 农历日历选择框：弹出农历月视图（初一~三十），点击日期直接选中
 import { useState, useEffect } from 'react';
+import { useI18n } from '../i18n';
 import {
   lunarToSolar,
   solarToLunar,
@@ -8,8 +9,8 @@ import {
   getLunarMonthName,
   getLunarDayName,
 } from '../utils/lunar';
+import { getCalendarWeekdayLabels, getDayOfWeek, today as todayLocal } from '../utils/date';
 
-const WEEK_HEADS = ['一', '二', '三', '四', '五', '六', '日'];
 const MIN_YEAR = 1900;
 const MAX_YEAR = 2100;
 
@@ -22,12 +23,9 @@ interface Props {
   onSelect: (year: number, month: number, day: number, isLeap: boolean, solar: string) => void;
 }
 
-function todayLocal(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
 export default function LunarCalendarPicker({ open, initialYear, initialMonth, initialIsLeap, onClose, onSelect }: Props) {
+  const { t, lang } = useI18n();
+  const weekHeads = getCalendarWeekdayLabels('monday', lang);
   const [year, setYear] = useState(() => solarToLunar(todayLocal()).year);
   const [month, setMonth] = useState(1);
   const [isLeap, setIsLeap] = useState(false);
@@ -38,13 +36,13 @@ export default function LunarCalendarPicker({ open, initialYear, initialMonth, i
     setYear(initialYear || solarToLunar(todayLocal()).year);
     setMonth(initialMonth || 1);
     setIsLeap(!!initialIsLeap);
-  }, [open]);
+  }, [open, initialYear, initialMonth, initialIsLeap]);
 
   const leapMonth = getLunarLeapMonth(year);
   const days = getLunarMonthDays(year, month, isLeap);
   // 该月初一对应的公历日 → 计算星期偏移（周一起始）
   const firstSolar = lunarToSolar(year, month, 1, isLeap);
-  const offset = firstSolar ? (new Date(firstSolar + 'T00:00:00').getDay() + 6) % 7 : 0;
+  const offset = firstSolar ? (getDayOfWeek(firstSolar) + 6) % 7 : 0;
 
   const changeMonth = (delta: number) => {
     if (isLeap) {
@@ -73,55 +71,86 @@ export default function LunarCalendarPicker({ open, initialYear, initialMonth, i
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
       <div
-        className="bg-white dark:bg-gray-900 rounded-2xl p-4 w-full max-w-sm shadow-2xl"
+        className="rounded-2xl p-4 w-full max-w-sm shadow-2xl"
+        style={{ background: 'var(--card)', border: '1px solid var(--border)', color: 'var(--text)' }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* 标题 */}
         <div className="flex items-center justify-between mb-3">
-          <span className="text-base font-bold text-gray-800 dark:text-gray-200">农历日历</span>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-lg leading-none">✕</button>
+          <span className="text-base font-bold" style={{ color: 'var(--text)' }}>{t('lunarPicker.title')}</span>
+          <button onClick={onClose} className="text-lg leading-none" style={{ color: 'var(--muted)' }}>✕</button>
         </div>
 
         {/* 年份导航 */}
         <div className="flex items-center justify-center gap-4 mb-2">
-          <button onClick={() => changeYear(-1)} className="w-8 h-8 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">◀</button>
-          <span className="text-sm font-medium text-gray-700 dark:text-gray-300">{year}年</span>
-          <button onClick={() => changeYear(1)} className="w-8 h-8 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">▶</button>
+          <button
+            type="button"
+            onClick={() => changeYear(-1)}
+            className="w-8 h-8 rounded-lg"
+            style={{ background: 'var(--surface)', color: 'var(--text-2)' }}
+          >
+            ◀
+          </button>
+          <span className="text-sm font-medium" style={{ color: 'var(--text)' }}>{t('common.yearSuffix', { year })}</span>
+          <button
+            type="button"
+            onClick={() => changeYear(1)}
+            className="w-8 h-8 rounded-lg"
+            style={{ background: 'var(--surface)', color: 'var(--text-2)' }}
+          >
+            ▶
+          </button>
         </div>
 
         {/* 月份导航 + 闰月切换 */}
         <div className="flex items-center justify-center gap-4 mb-3">
-          <button onClick={() => changeMonth(-1)} className="w-8 h-8 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">◀</button>
-          <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
+          <button
+            type="button"
+            onClick={() => changeMonth(-1)}
+            className="w-8 h-8 rounded-lg"
+            style={{ background: 'var(--surface)', color: 'var(--text-2)' }}
+          >
+            ◀
+          </button>
+          <span className="text-sm font-medium" style={{ color: 'var(--text)' }}>
             {getLunarMonthName(month, isLeap)}
             {leapMonth === month && !isLeap && (
               <button
                 type="button"
                 onClick={() => setIsLeap(true)}
-                className="ml-2 px-1.5 py-0.5 rounded text-xs bg-indigo-100 text-indigo-500 dark:bg-indigo-900/40 dark:text-indigo-300"
+                className="ml-2 px-1.5 py-0.5 rounded text-xs"
+                style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
               >
-                有闰月
+                {t('lunarPicker.hasLeap')}
               </button>
             )}
             {isLeap && (
               <button
                 type="button"
                 onClick={() => setIsLeap(false)}
-                className="ml-2 px-1.5 py-0.5 rounded text-xs bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"
+                className="ml-2 px-1.5 py-0.5 rounded text-xs"
+                style={{ background: 'var(--surface)', color: 'var(--muted)' }}
               >
-                普通月
+                {t('lunarPicker.normalMonth')}
               </button>
             )}
           </span>
-          <button onClick={() => changeMonth(1)} className="w-8 h-8 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">▶</button>
+          <button
+            type="button"
+            onClick={() => changeMonth(1)}
+            className="w-8 h-8 rounded-lg"
+            style={{ background: 'var(--surface)', color: 'var(--text-2)' }}
+          >
+            ▶
+          </button>
         </div>
 
         {/* 星期表头 */}
         <div className="grid grid-cols-7 mb-1">
-          {WEEK_HEADS.map((w) => (
-            <span key={w} className="text-center text-xs text-gray-400 py-1">{w}</span>
+          {weekHeads.map((w) => (
+            <span key={w} className="text-center text-xs py-1" style={{ color: 'var(--muted)' }}>{w}</span>
           ))}
         </div>
 
@@ -136,14 +165,15 @@ export default function LunarCalendarPicker({ open, initialYear, initialMonth, i
                 key={day}
                 type="button"
                 onClick={() => handleDay(day)}
-                className={`flex flex-col items-center py-1.5 rounded-lg transition-colors ${
+                className="flex flex-col items-center py-1.5 rounded-lg transition-colors"
+                style={
                   isToday
-                    ? 'bg-indigo-500 text-white'
-                    : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
-                }`}
+                    ? { background: 'var(--accent)', color: '#fff' }
+                    : { background: 'var(--surface)', color: 'var(--text)' }
+                }
               >
                 <span className="text-sm">{getLunarDayName(day)}</span>
-                <span className={`text-[10px] ${isToday ? 'text-white/70' : 'text-gray-400'}`}>
+                <span className="text-[10px]" style={{ color: isToday ? 'rgba(255,255,255,0.8)' : 'var(--muted)' }}>
                   {solar ? solar.slice(5).replace('-', '/') : ''}
                 </span>
               </button>

@@ -1,7 +1,9 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
-/* 与微信小程序一致的淡黄纸感主题；深色模式只覆盖变量 */
+/* 与微信小程序一致的温润纸感主题（默认：经典奶油纸 cream）；通过 html.dark 与 data-color-theme 动态切换 */
 :root {
+  color-scheme: light;
   --bg: #fff9e8;
   --card: #fffdf5;
   --surface: #faf3df;
@@ -28,29 +30,137 @@
   --break-grad-3: #a7f3d0;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #14110c;
-    --card: #1f1b14;
-    --surface: #2a241b;
-    --surface-2: #332c20;
-    --border: #3a3224;
-    --border-2: #463c2b;
-    --text: #efe6d3;
-    --text-2: #cdbfa3;
-    --muted: #a99b7f;
-    --muted-2: #8d8068;
-    --accent-soft: #232a45;
-    --accent-border: #3c477a;
-    --full-bg: #241f33;
-    --full-border: #3d3358;
-    --work-grad-1: #1a1830;
-    --work-grad-2: #211d3d;
-    --work-grad-3: #26224a;
-    --break-grad-1: #10231b;
-    --break-grad-2: #123528;
-    --break-grad-3: #0f4230;
-  }
+:root.dark {
+  color-scheme: dark;
+  --bg: #14110c;
+  --card: #1f1b14;
+  --surface: #2a241b;
+  --surface-2: #332c20;
+  --border: #3a3224;
+  --border-2: #463c2b;
+  --text: #efe6d3;
+  --text-2: #cdbfa3;
+  --muted: #a99b7f;
+  --muted-2: #8d8068;
+  --accent: #818cf8;
+  --accent-soft: #232a45;
+  --accent-border: #3c477a;
+  --full-bg: #241f33;
+  --full-border: #3d3358;
+  --work-grad-1: #1a1830;
+  --work-grad-2: #211d3d;
+  --work-grad-3: #26224a;
+  --break-grad-1: #10231b;
+  --break-grad-2: #123528;
+  --break-grad-3: #0f4230;
+}
+
+/* 主题 2：鼠尾草绿 sage */
+:root[data-color-theme="sage"] {
+  --bg: #f1f6f1;
+  --card: #fafdfa;
+  --surface: #e6efe7;
+  --surface-2: #dbe8dc;
+  --border: #d1e0d3;
+  --border-2: #c1d5c4;
+  --text: #223528;
+  --text-2: #46614e;
+  --muted: #6e8775;
+  --muted-2: #8ea595;
+  --accent: #2f855a;
+  --accent-soft: #e6f6ed;
+  --accent-border: #a7dfc0;
+  --full-bg: #e7f6ee;
+  --full-border: #a9dec2;
+}
+:root.dark[data-color-theme="sage"] {
+  --bg: #0f1611;
+  --card: #17211a;
+  --surface: #1f2d23;
+  --surface-2: #28392d;
+  --border: #304436;
+  --border-2: #3b5342;
+  --text: #e2efe5;
+  --text-2: #b8cfb9;
+  --muted: #8ea993;
+  --muted-2: #728c77;
+  --accent: #34d399;
+  --accent-soft: #173324;
+  --accent-border: #2a5c41;
+  --full-bg: #183426;
+  --full-border: #2d6245;
+}
+
+/* 主题 3：暖杏米 apricot */
+:root[data-color-theme="apricot"] {
+  --bg: #fff4ec;
+  --card: #fffaf6;
+  --surface: #fceded;
+  --surface-2: #f8e2d2;
+  --border: #f2d5c1;
+  --border-2: #e9c4ab;
+  --text: #472d1f;
+  --text-2: #7a523c;
+  --muted: #a37a62;
+  --muted-2: #be977f;
+  --accent: #d96b38;
+  --accent-soft: #fff0e6;
+  --accent-border: #f7c5a6;
+  --full-bg: #ffefe5;
+  --full-border: #f3c1a2;
+}
+:root.dark[data-color-theme="apricot"] {
+  --bg: #17100c;
+  --card: #221813;
+  --surface: #2e2019;
+  --surface-2: #3a2920;
+  --border: #463227;
+  --border-2: #543c2f;
+  --text: #f5e6dc;
+  --text-2: #d4b8a6;
+  --muted: #ac8e7b;
+  --muted-2: #8e7261;
+  --accent: #fb923c;
+  --accent-soft: #3a2315;
+  --accent-border: #6b3d22;
+  --full-bg: #362015;
+  --full-border: #633822;
+}
+
+/* 主题 4：静谧蓝 mist */
+:root[data-color-theme="mist"] {
+  --bg: #f0f5fb;
+  --card: #f9fcff;
+  --surface: #e5eef8;
+  --surface-2: #d8e6f4;
+  --border: #cdddf0;
+  --border-2: #bcd1e8;
+  --text: #1f3147;
+  --text-2: #445e7a;
+  --muted: #6c86a3;
+  --muted-2: #8ca3bd;
+  --accent: #3b82f6;
+  --accent-soft: #e8f1ff;
+  --accent-border: #b6d2fe;
+  --full-bg: #eaf2ff;
+  --full-border: #b8d3fe;
+}
+:root.dark[data-color-theme="mist"] {
+  --bg: #0d131c;
+  --card: #151e2c;
+  --surface: #1d293b;
+  --surface-2: #25344b;
+  --border: #2d3f59;
+  --border-2: #384e6e;
+  --text: #e4eefb;
+  --text-2: #b9cde6;
+  --muted: #8ea7c5;
+  --muted-2: #7088a6;
+  --accent: #60a5fa;
+  --accent-soft: #172b47;
+  --accent-border: #2a4c7d;
+  --full-bg: #182b47;
+  --full-border: #2d5185;
 }
 
 body {

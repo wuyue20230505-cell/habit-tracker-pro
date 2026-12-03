@@ -1,12 +1,17 @@
 // 数据备份与迁移（与小程序 pages/backup 对齐）
 //
-// 结构：本机数据 → 云端备份 → 导出 → 导入 → CSV → 详细说明。
-// App 的「云端」是登录后的 Supabase 自动同步，这里提供手动备份 / 从云端恢复入口。
+// 结构：本机数据 → 云端全量同步（6表）→ 导出（原生 Capacitor + Web）→ 导入 → CSV → 详细说明。
 
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
+import { getAppName } from '../config/app';
+import { useI18n } from '../i18n';
+import ConfirmDialog from '../components/ConfirmDialog';
 import {
   importBackup,
   loadAutoBackup,
@@ -15,7 +20,14 @@ import {
   serializeBackup,
   type ParsedBackup,
 } from '../utils/migration';
-import { pullAll, pushAll } from '../utils/cloudSync';
+import {
+  checkCloudHealth,
+  classifyCloudError,
+  formatCloudDiagnostic,
+  type CloudHealthReport,
+  type CloudPullResult,
+  type CloudSyncError,
+} from '../utils/cloudSync';
 import { showToast } from '../utils/toast';
 import { today } from '../utils/date';
 import { goalCurrentValue, goalMet, goalModeLabel, goalUnit } from '../utils/goals';
@@ -30,6 +42,7 @@ interface PendingBackup {
   label: string;
   source: 'app' | 'weapp' | 'unknown';
   exportedAt?: string;
+  cloudResult?: CloudPullResult;
 }
 
 interface BackupMeta {
@@ -65,17 +78,17 @@ function pad(n: number): string {
   return String(n).padStart(2, '0');
 }
 
-function fmtTime(ts?: number): string {
-  if (!ts || ts <= 0) return '还没有';
+function fmtTime(ts: number | null | undefined, emptyLabel: string): string {
+  if (!ts || ts <= 0) return emptyLabel;
   const d = new Date(ts);
-  if (Number.isNaN(d.getTime())) return '还没有';
+  if (Number.isNaN(d.getTime())) return emptyLabel;
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function fmtIso(iso?: string): string {
-  if (!iso) return '还没有';
+function fmtIso(iso: string | undefined, emptyLabel: string): string {
+  if (!iso) return emptyLabel;
   const ts = Date.parse(iso);
-  return Number.isNaN(ts) ? iso : fmtTime(ts);
+  return Number.isNaN(ts) ? iso : fmtTime(ts, emptyLabel);
 }
 
 function countsOf(state: AppState) {
@@ -87,51 +100,20 @@ function countsOf(state: AppState) {
   };
 }
 
-function summaryLine(state: AppState): string {
-  const c = countsOf(state);
-  return `习惯 ${c.habits} · 打卡 ${c.checkins} · 目标 ${c.goals} · 倒数日 ${c.countdowns}`;
-}
-
-const FAQ = [
-  {
-    title: '数据到底存在哪里？',
-    body:
-      '默认只存在这台设备的浏览器/App 本地。换设备、清理缓存或卸载 App，数据都可能丢失。' +
-      '「自动备份」也只是同一台设备上的第二份副本，不能跨设备。',
-  },
-  {
-    title: '换手机怎么把数据找回来？',
-    body:
-      '两种方式：① 旧手机「导出备份」→ 发到文件传输助手 / 自己 → 新手机打开本页「选择文件」导入；' +
-      '② 登录同一个账号 → 在本页「从云端恢复」。',
-  },
-  {
-    title: '合并和覆盖有什么区别？',
-    body:
-      '合并：保留本机现有数据；同一个习惯/目标/倒数日以备份为准；打卡按「习惯 + 日期」取并集，不会翻倍。' +
-      '覆盖：用备份完全替换本机数据，适合恢复旧手机的快照。导入前会自动留一份当前数据。',
-  },
-  {
-    title: '小程序和 App 能互相导入吗？',
-    body:
-      '可以。导出的 .json 同时兼容 App 和小程序。把文件发到文件传输助手后，在另一端的「数据备份与迁移」里导入即可。',
-  },
-  {
-    title: '备份文件安全吗？',
-    body:
-      '备份里只有习惯、打卡、目标、倒数日等数据，不含手机号、昵称、位置等个人信息。' +
-      '云端数据只有登录本人能读取，可随时在账号设置里删除。',
-  },
-  {
-    title: 'CSV 能用来恢复吗？',
-    body:
-      '不能。CSV 只包含打卡次数和目标的汇总，方便用 Excel 自己分析；恢复数据请用 .json 备份。',
-  },
-];
-
 export default function BackupPage() {
-  const { state, replaceState } = useApp();
+  const {
+    state,
+    replaceState,
+    syncStatus,
+    lastSyncError,
+    lastSyncWarnings,
+    lastSyncedAt,
+    syncNow,
+    pullFromCloud,
+    applyCloudRestore,
+  } = useApp();
   const { user } = useAuth();
+  const { t, lang, isEn } = useI18n();
   const navigate = useNavigate();
   const [sheet, setSheet] = useState<Sheet>('none');
   const [pending, setPending] = useState<PendingBackup | null>(null);
@@ -139,55 +121,124 @@ export default function BackupPage() {
   const [pasteText, setPasteText] = useState('');
   const [meta, setMeta] = useState<BackupMeta>(() => loadMeta());
   const [busy, setBusy] = useState(false);
+  const [checkingHealth, setCheckingHealth] = useState(false);
+  const [health, setHealth] = useState<CloudHealthReport | null>(null);
+  const [actionError, setActionError] = useState<CloudSyncError | null>(null);
+  const [confirmReplaceOpen, setConfirmReplaceOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const autoBackup = loadAutoBackup();
 
+  const emptyTime = t('common.none');
+  const summaryLine = (st: AppState): string => t('backup.summaryLine', countsOf(st));
+  const listSep = isEn ? ', ' : '、';
+
+  const faqItems = [
+    { title: t('backup.faq1Title'), body: t('backup.faq1Body') },
+    { title: t('backup.faq2Title'), body: isEn ? t('backup.faq2BodyEn') : t('backup.faq2BodyCn') },
+    { title: t('backup.faq3Title'), body: t('backup.faq3Body') },
+    ...(!isEn ? [{ title: t('backup.faq4Title'), body: t('backup.faq4Body') }] : []),
+    { title: t('backup.faq5Title'), body: t('backup.faq5Body') },
+    { title: t('backup.faq6Title'), body: t('backup.faq6Body') },
+  ];
+
   const refreshMeta = () => setMeta(loadMeta());
   const pendingCounts = pending ? countsOf(pending.state) : null;
+  const activeError = actionError || lastSyncError;
+  const effectiveCloudAt = lastSyncedAt || meta.lastCloudAt;
 
-  // ====== 导出 ======
-  const shareOrDownload = async (text: string, fileName: string, mime: string, title: string) => {
-    const nav = navigator as Navigator & {
-      share?: (data: any) => Promise<void>;
-      canShare?: (data: any) => boolean;
-    };
-    if (nav.share) {
-      const file = new File([text], fileName, { type: mime });
-      const data = { title, files: [file] };
-      if (!nav.canShare || nav.canShare(data)) {
-        try {
-          await nav.share(data);
-          showToast('已打开分享');
-          return;
-        } catch {
-          /* 用户取消或分享失败 → 继续走下载 */
+  // ====== 导出（Android 原生走 Filesystem + Share，Web 走 Web Share / 下载） ======
+  const shareOrDownload = async (
+    text: string,
+    fileName: string,
+    mime: string,
+    title: string,
+  ): Promise<'shared' | 'downloaded' | 'cancelled' | 'failed'> => {
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const saved = await Filesystem.writeFile({
+          path: fileName,
+          data: text,
+          directory: Directory.Cache,
+          encoding: Encoding.UTF8,
+        });
+        await Share.share({
+          title,
+          url: saved.uri,
+          dialogTitle: title,
+        });
+        return 'shared';
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err || '');
+        if (/cancel/i.test(msg)) {
+          showToast(t('backup.toastShareCancelled'));
+          return 'cancelled';
         }
+        showToast(t('backup.toastExportFailed', { reason: msg || t('backup.toastCacheWriteFailed') }));
+        return 'failed';
       }
     }
-    const blob = new Blob([text], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    const nav = navigator as Navigator & {
+      share?: (data: ShareData) => Promise<void>;
+      canShare?: (data: ShareData) => boolean;
+    };
+    if (nav.share) {
+      try {
+        const file = new File([text], fileName, { type: mime });
+        const data: ShareData = { title, files: [file] };
+        if (!nav.canShare || nav.canShare(data)) {
+          await nav.share(data);
+          return 'shared';
+        }
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          showToast(t('backup.toastShareCancelled'));
+          return 'cancelled';
+        }
+        /* 分享不支持文件时继续走浏览器下载 */
+      }
+    }
+
+    try {
+      const blob = new Blob([text], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return 'downloaded';
+    } catch {
+      showToast(t('backup.toastExportFallback'));
+      return 'failed';
+    }
   };
+
+  const exportFilePrefix = isEn
+    ? getAppName('en')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'habit'
+    : 'habit';
 
   const exportBackupFile = async () => {
     const json = serializeBackup(state);
-    patchMeta({ lastExportAt: Date.now() });
-    refreshMeta();
-    await shareOrDownload(
+    const result = await shareOrDownload(
       json,
-      `habit-backup-${today()}.json`,
+      `${exportFilePrefix}-backup-${today()}.json`,
       'application/json',
-      '打卡番茄钟备份',
+      t('backup.shareTitleJson', { appName: getAppName(lang) }),
     );
+    if (result === 'shared' || result === 'downloaded') {
+      patchMeta({ lastExportAt: Date.now() });
+      refreshMeta();
+      showToast(result === 'shared' ? t('backup.toastShared') : t('backup.toastExported'));
+    }
   };
 
-  const copyText = async (text: string, tip = '已复制到剪贴板') => {
+  const copyText = async (text: string, tip = t('common.copied')) => {
     try {
       await navigator.clipboard.writeText(text);
       showToast(tip);
@@ -206,7 +257,7 @@ export default function BackupPage() {
       document.body.removeChild(ta);
       showToast(tip);
     } catch {
-      showToast('复制失败，请长按文本框手动复制');
+      showToast(t('common.copyFailed'));
     }
   };
 
@@ -214,47 +265,81 @@ export default function BackupPage() {
     const json = serializeBackup(state);
     patchMeta({ lastExportAt: Date.now() });
     refreshMeta();
-    await copyText(json, '备份内容已复制');
+    await copyText(json, t('backup.toastCopiedJson'));
   };
 
   const exportCsv = async () => {
-    const rows: string[] = ['日期,习惯,次数'];
-    const counts = new Map<string, number>();
+    const csvCell = (val: string) => {
+      const clean = val.replace(/\r?\n/g, ' ');
+      return /[",]/.test(clean) ? `"${clean.replace(/"/g, '""')}"` : clean;
+    };
+    const rows: string[] = [t('backup.csvCheckinHeader')];
+    const summary = new Map<
+      string,
+      { date: string; habitName: string; count: number; skipped: boolean; notes: string[] }
+    >();
     const habitNames = new Map(state.habits.map((h) => [h.id, h.name]));
     state.checkins.forEach((c) => {
-      const key = `${c.date}__${habitNames.get(c.habitId) || c.habitId}`;
-      counts.set(key, (counts.get(key) || 0) + 1);
+      const habitName = habitNames.get(c.habitId) || c.habitId;
+      const key = `${c.date}\0${c.habitId}`;
+      const entry = summary.get(key) || {
+        date: c.date,
+        habitName,
+        count: 0,
+        skipped: false,
+        notes: [],
+      };
+      if (c.skipped) {
+        entry.skipped = true;
+      } else {
+        entry.count += 1;
+      }
+      if (c.note?.trim()) entry.notes.push(c.note.trim());
+      summary.set(key, entry);
     });
-    [...counts.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .forEach(([key, n]) => {
-        const sep = key.indexOf('__');
-        rows.push(`${key.slice(0, sep)},${key.slice(sep + 2).replace(/,/g, '，')},${n}`);
+    [...summary.values()]
+      .sort((a, b) => a.date.localeCompare(b.date) || a.habitName.localeCompare(b.habitName))
+      .forEach((entry) => {
+        const status = entry.count > 0
+          ? t('backup.csvStatusDone')
+          : entry.skipped
+            ? t('backup.csvStatusSkipped')
+            : '';
+        rows.push(
+          `${entry.date},${csvCell(entry.habitName)},${entry.count},${status},${csvCell(entry.notes.join(isEn ? '; ' : '；'))}`,
+        );
       });
 
     rows.push('');
-    rows.push('目标,类型,状态,当前,目标值,单位,开始,结束');
+    rows.push(t('backup.csvGoalHeader'));
     state.goals.forEach((g) => {
+      const statusText = g.status === 'completed'
+        ? (goalMet(g) ? t('backup.csvGoalMet') : t('backup.csvGoalExceeded'))
+        : g.status === 'active'
+          ? t('backup.csvGoalActive')
+          : t('backup.csvGoalAbandoned');
       rows.push([
-        g.name.replace(/,/g, '，'),
-        goalModeLabel(g),
-        g.status === 'completed' ? (goalMet(g) ? '已达成' : '未达标') : g.status === 'active' ? '进行中' : '已放弃',
+        csvCell(g.name),
+        csvCell(goalModeLabel(g, lang)),
+        csvCell(statusText),
         goalCurrentValue(g),
         g.targetValue,
-        goalUnit(g),
+        csvCell(goalUnit(g, lang)),
         g.startDate,
         g.endDate || '',
       ].join(','));
     });
 
-    const csv = '﻿' + rows.join('\n');
-    await shareOrDownload(
+    const csv = '\uFEFF' + rows.join('\n');
+    const result = await shareOrDownload(
       csv,
-      `habit-export-${today()}.csv`,
+      `${exportFilePrefix}-export-${today()}.csv`,
       'text/csv;charset=utf-8',
-      '打卡记录 CSV',
+      t('backup.shareTitleCsv', { appName: getAppName(lang) }),
     );
-    showToast('CSV 已导出');
+    if (result === 'shared' || result === 'downloaded') {
+      showToast(result === 'shared' ? t('backup.toastCsvShared') : t('backup.toastCsvExported'));
+    }
   };
 
   // ====== 导入 ======
@@ -270,8 +355,8 @@ export default function BackupPage() {
       });
       setMode('merge');
       setSheet('preview');
-    } catch (e: any) {
-      showToast(e?.message || '备份格式不正确');
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : t('backup.toastBadFormat'));
     }
   };
 
@@ -281,10 +366,10 @@ export default function BackupPage() {
     try {
       const text = await navigator.clipboard.readText();
       if (!text.trim()) {
-        showToast('剪贴板没有内容');
+        showToast(t('backup.toastClipboardEmpty'));
         return;
       }
-      handleText(text, 'clipboard', '剪贴板');
+      handleText(text, 'clipboard', t('backup.sourceClipboard'));
     } catch {
       setPasteText('');
       setSheet('paste');
@@ -294,24 +379,34 @@ export default function BackupPage() {
   const restoreAuto = () => {
     const backup = loadAutoBackup();
     if (!backup) {
-      showToast('还没有自动备份');
+      showToast(t('backup.toastNoAuto'));
       return;
     }
     setPending({
       state: backup.state,
       origin: 'auto',
-      label: `自动备份 ${fmtIso(backup.savedAt)}`,
+      label: t('backup.autoLabel', { time: fmtIso(backup.savedAt, emptyTime) }),
       source: 'app',
     });
     setMode('merge');
     setSheet('preview');
   };
 
-  const applyPending = () => {
+  const executeApplyPending = async () => {
     if (!pending) return;
-    const run = () => {
-      try {
-        // 导入前立刻留一份当前数据，误选覆盖也能回来
+    try {
+      if (pending.origin === 'cloud' && pending.cloudResult) {
+        // 云端恢复直接基于原生云端数据合并/覆盖，绝不绕道小程序迁移改写 UUID
+        await applyCloudRestore(pending.cloudResult, mode);
+        patchMeta({ lastImportAt: Date.now() });
+        refreshMeta();
+        const c = countsOf(pending.state);
+        showToast(
+          mode === 'replace'
+            ? t('backup.toastCloudRestoredReplace', c)
+            : t('backup.toastCloudRestoredMerge', c),
+        );
+      } else {
         saveAutoBackup(state);
         const result = importBackup(pending, state, mode);
         replaceState(result.state, mode === 'replace');
@@ -319,43 +414,60 @@ export default function BackupPage() {
         refreshMeta();
         const { summary } = result;
         showToast(
-          `${mode === 'replace' ? '已覆盖' : '已合并'}：习惯 ${summary.habits}、目标 ${summary.goals}、倒数日 ${summary.countdowns}、打卡 +${summary.checkinsAdded}`,
+          mode === 'replace'
+            ? t('backup.toastImportedReplace', {
+                habits: summary.habits,
+                goals: summary.goals,
+                countdowns: summary.countdowns,
+                checkins: summary.checkinsAdded,
+              })
+            : t('backup.toastImportedMerge', {
+                habits: summary.habits,
+                goals: summary.goals,
+                countdowns: summary.countdowns,
+                checkins: summary.checkinsAdded,
+              }),
         );
-        setSheet('none');
-        setPending(null);
-        setPasteText('');
-      } catch (e: any) {
-        showToast(e?.message || '导入失败');
       }
-    };
-
-    if (mode === 'replace') {
-      if (!window.confirm('将用这份备份完全替换当前数据。导入前会自动保留一份当前数据的快照。')) return;
+      setSheet('none');
+      setPending(null);
+      setPasteText('');
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : t('backup.toastImportFailed'));
     }
-    run();
+  };
+
+  const applyPending = () => {
+    if (!pending) return;
+    if (mode === 'replace') {
+      setConfirmReplaceOpen(true);
+      return;
+    }
+    void executeApplyPending();
   };
 
   // ====== 云端 ======
   const uploadNow = async () => {
     if (!user) {
-      showToast('请先登录再使用云端备份');
+      showToast(t('backup.toastLoginCloud'));
       return;
     }
     if (busy) return;
     setBusy(true);
+    setActionError(null);
     try {
-      await pushAll(
-        state.habits,
-        state.checkins,
-        state.pomodoroRecords || [],
-        state.deletedHabitIds || [],
-        state.deletedCheckinIds || [],
-      );
-      patchMeta({ lastCloudAt: Date.now() });
+      const res = await syncNow();
+      patchMeta({ lastCloudAt: res.syncedAt });
       refreshMeta();
-      showToast('已备份到云端');
-    } catch {
-      showToast('云端备份失败，请检查网络');
+      if (res.schemaMissingTables.length > 0) {
+        showToast(t('backup.toastPartialCloud'));
+      } else {
+        showToast(t('backup.toastFullCloud'));
+      }
+    } catch (e) {
+      const ce = classifyCloudError(e);
+      setActionError(ce);
+      showToast(ce.message);
     } finally {
       setBusy(false);
     }
@@ -363,47 +475,106 @@ export default function BackupPage() {
 
   const restoreFromCloud = async () => {
     if (!user) {
-      showToast('请先登录再使用云端备份');
+      showToast(t('backup.toastLoginCloud'));
       return;
     }
     if (busy) return;
     setBusy(true);
+    setActionError(null);
     try {
-      const cloud = await pullAll();
-      // 云端目前只同步习惯 / 打卡 / 番茄钟；目标、倒数日和设置沿用本机
+      const cloud = await pullFromCloud();
       const cloudState: AppState = {
         version: state.version,
-        settings: state.settings,
+        settings: cloud.settings ?? state.settings,
         habits: cloud.habits,
         checkins: cloud.checkins,
         activePomodoro: state.activePomodoro,
         pomodoroRecords: cloud.records,
-        goals: state.goals,
-        countdowns: state.countdowns,
+        goals: cloud.schemaMissingTables.includes('user_goals') ? state.goals : cloud.goals,
+        countdowns: cloud.schemaMissingTables.includes('user_countdowns') ? state.countdowns : cloud.countdowns,
         deletedHabitIds: cloud.deletedHabitIds,
         deletedCheckinIds: cloud.deletedCheckinIds,
+        deletedGoalIds: cloud.deletedGoalIds,
+        deletedCountdownIds: cloud.deletedCountdownIds,
       };
       setPending({
         state: cloudState,
         origin: 'cloud',
-        label: `云端备份 ${fmtTime(meta.lastCloudAt)}`,
+        label: t('backup.sourceCloudLabel', { time: fmtTime(effectiveCloudAt, emptyTime) }),
         source: 'app',
+        cloudResult: cloud,
       });
       setMode('merge');
       setSheet('preview');
-    } catch {
-      showToast('读取云端备份失败，请检查网络');
+    } catch (e) {
+      const ce = classifyCloudError(e);
+      setActionError(ce);
+      showToast(ce.message);
     } finally {
       setBusy(false);
     }
   };
 
+  const runHealthCheck = async () => {
+    if (checkingHealth) return;
+    setCheckingHealth(true);
+    try {
+      const report = await checkCloudHealth();
+      setHealth(report);
+      if (report.error) {
+        setActionError(report.error);
+      } else {
+        setActionError(null);
+      }
+    } finally {
+      setCheckingHealth(false);
+    }
+  };
+
+  const copyDiagnostics = async () => {
+    const lines = [
+      `time=${new Date().toISOString()}`,
+      `platform=${Capacitor.getPlatform()}`,
+      `loggedIn=${Boolean(user)}`,
+      `syncStatus=${syncStatus}`,
+      `localSummary=${summaryLine(state)}`,
+      ...(health
+        ? [
+            `healthOk=${health.ok}`,
+            `jwtBytes=${health.jwtBytes}`,
+            `bloatedJwt=${health.hasBloatedJwtAvatar}`,
+            `schemaReady=${health.schemaReady}`,
+            `missingTables=${health.missingTables.join(',') || 'none'}`,
+          ]
+        : []),
+      ...(activeError ? ['--- error ---', formatCloudDiagnostic(activeError)] : []),
+      ...(lastSyncWarnings.length > 0 ? [`warnings=${lastSyncWarnings.join(' | ')}`] : []),
+    ];
+    await copyText(lines.join('\n'), t('backup.diagCopied'));
+  };
+
   const sourceLabel = (origin: PendingOrigin, label: string) => {
-    if (origin === 'file') return `文件 · ${label}`;
-    if (origin === 'clipboard') return '剪贴板';
-    if (origin === 'paste') return '粘贴文本';
+    if (origin === 'file') return t('backup.sourceFile', { label });
+    if (origin === 'clipboard') return t('backup.sourceClipboard');
+    if (origin === 'paste') return t('backup.sourcePaste');
     return label;
   };
+
+  const statusBadge = () => {
+    if (!user) return { text: t('backup.badgeLoggedOut'), bg: 'var(--surface)', color: 'var(--muted)', border: 'var(--border)' };
+    if (syncStatus === 'syncing' || busy) {
+      return { text: t('backup.badgeSyncing'), bg: 'var(--accent-soft)', color: 'var(--accent)', border: 'var(--accent-border)' };
+    }
+    if (activeError) {
+      return { text: t('backup.badgeError'), bg: 'rgba(239,68,68,.12)', color: '#ef4444', border: 'rgba(239,68,68,.35)' };
+    }
+    if (lastSyncWarnings.length > 0) {
+      return { text: t('backup.badgeSchema'), bg: 'rgba(245,158,11,.14)', color: '#d97706', border: 'rgba(245,158,11,.35)' };
+    }
+    return { text: t('backup.badgeReady'), bg: 'var(--accent-soft)', color: 'var(--accent)', border: 'var(--accent-border)' };
+  };
+
+  const badge = statusBadge();
 
   const btnPrimary =
     'rounded-xl text-white text-sm font-semibold py-2.5 active:scale-[0.98] transition-transform disabled:opacity-50';
@@ -423,48 +594,133 @@ export default function BackupPage() {
           }}
         >
           <span className="text-base leading-none">←</span>
-          <span>返回</span>
+          <span>{t('common.back')}</span>
         </button>
 
-        <h1 className="ht-title">数据备份与迁移</h1>
+        <h1 className="ht-title">{t('backup.title')}</h1>
         <p className="text-xs mt-1 mb-4" style={{ color: 'var(--muted)' }}>
-          换手机、清理缓存前，先把数据留一份。
+          {t('backup.subtitle')}
         </p>
 
         {/* 本机数据 */}
         <div className="ht-card p-4 mb-3">
-          <div className="text-xs font-bold" style={{ color: 'var(--text)' }}>本机数据</div>
+          <div className="text-xs font-bold" style={{ color: 'var(--text)' }}>{t('backup.localData')}</div>
           <div className="text-[11px] mt-1" style={{ color: 'var(--text-2)' }}>{summaryLine(state)}</div>
           <div className="text-[11px] mt-0.5" style={{ color: 'var(--muted)' }}>
-            自动备份：{autoBackup ? fmtIso(autoBackup.savedAt) : '还没有'}
+            {t('backup.autoBackupAt', { time: autoBackup ? fmtIso(autoBackup.savedAt, emptyTime) : emptyTime })}
           </div>
         </div>
 
         {/* 云端备份 */}
         <div className="ht-card p-4 mb-3">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-bold" style={{ color: 'var(--text)' }}>☁️ 云端备份</span>
-            <span
-              className="text-[10px] px-1.5 py-0.5 rounded-full font-medium"
-              style={{
-                background: user ? 'var(--accent-soft)' : 'var(--surface)',
-                color: user ? 'var(--accent)' : 'var(--muted)',
-                border: `1px solid ${user ? 'var(--accent-border)' : 'var(--border)'}`,
-              }}
-            >
-              {user ? '已开启' : '未登录'}
-            </span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-bold" style={{ color: 'var(--text)' }}>{t('backup.cloudTitle')}</span>
+              <span
+                className="text-[10px] px-1.5 py-0.5 rounded-full font-medium"
+                style={{
+                  background: badge.bg,
+                  color: badge.color,
+                  border: `1px solid ${badge.border}`,
+                }}
+              >
+                {badge.text}
+              </span>
+            </div>
+            {user && (
+              <button
+                type="button"
+                onClick={runHealthCheck}
+                disabled={checkingHealth}
+                className="text-[11px] px-2 py-1 rounded-lg disabled:opacity-50"
+                style={{ background: 'var(--surface)', color: 'var(--text-2)', border: '1px solid var(--border)' }}
+              >
+                {checkingHealth ? t('backup.checkingHealth') : t('backup.checkHealthBtn')}
+              </button>
+            )}
           </div>
+
           <p className="text-[11px] mt-2 leading-relaxed" style={{ color: 'var(--muted)' }}>
-            登录后，每次改动会在几秒后自动同步到云端。只有你本人能读取，换手机登录同一账号即可恢复。
+            {t('backup.cloudDesc')}
           </p>
+
           {!user && (
             <p className="text-[11px] mt-1" style={{ color: 'var(--orange)' }}>
-              当前未登录，云端备份不可用，可先使用「导出备份」。
+              {t('backup.cloudLoggedOutHint')}
             </p>
           )}
+
+          {/* 真实错误详情 + 一键复制诊断信息 */}
+          {activeError && (
+            <div
+              className="mt-2.5 rounded-xl p-2.5 text-[11px] space-y-1.5"
+              style={{ background: 'rgba(239,68,68,.08)', border: '1px solid rgba(239,68,68,.28)' }}
+            >
+              <div className="font-semibold text-red-600 dark:text-red-400">
+                {t('backup.syncFailedTitle', { code: activeError.code, message: activeError.message })}
+              </div>
+              {activeError.detail && activeError.detail !== activeError.message && (
+                <div className="text-[10px] break-all opacity-80" style={{ color: 'var(--text-2)' }}>
+                  {t('backup.errorDetail', { detail: activeError.detail })}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={copyDiagnostics}
+                className="text-[10px] font-medium underline text-red-600 dark:text-red-400"
+              >
+                {t('backup.copyDiagnostics')}
+              </button>
+            </div>
+          )}
+
+          {/* 数据库迁移告警（如尚未执行 004_full_cloud_sync.sql） */}
+          {lastSyncWarnings.length > 0 && (
+            <div
+              className="mt-2.5 rounded-xl p-2.5 text-[11px] space-y-1"
+              style={{ background: 'rgba(245,158,11,.1)', border: '1px solid rgba(245,158,11,.35)' }}
+            >
+              {lastSyncWarnings.map((w) => (
+                <div key={w} className="text-amber-700 dark:text-amber-300 leading-relaxed">
+                  ⚠️ {w}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* 连接检测结果 */}
+          {health && (
+            <div
+              className="mt-2.5 rounded-xl p-2.5 text-[11px] space-y-1"
+              style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text-2)' }}
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-semibold">
+                  {health.ok ? t('backup.healthOk') : t('backup.healthFail')}
+                </span>
+                <button
+                  type="button"
+                  onClick={copyDiagnostics}
+                  className="text-[10px] underline"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  {t('backup.copyDiagShort')}
+                </button>
+              </div>
+              <div className="text-[10px]" style={{ color: 'var(--muted)' }}>
+                {t('backup.healthToken', { bytes: health.jwtBytes })}
+                {health.hasBloatedJwtAvatar ? t('backup.healthTokenBloated') : t('backup.healthTokenOk')}
+                {' · '}
+                {t('backup.healthTables')}
+                {health.schemaReady
+                  ? t('backup.healthTablesOk')
+                  : t('backup.healthTablesMissing', { tables: health.missingTables.join(listSep) })}
+              </div>
+            </div>
+          )}
+
           <div className="text-[11px] mt-2" style={{ color: 'var(--muted)' }}>
-            上次手动云端备份：{fmtTime(meta.lastCloudAt)}
+            {t('backup.lastCloudSync', { time: fmtTime(effectiveCloudAt, emptyTime) })}
           </div>
           <div className="grid grid-cols-2 gap-2 mt-2.5">
             <button
@@ -473,7 +729,7 @@ export default function BackupPage() {
               className={btnPrimary}
               style={{ background: 'var(--accent)' }}
             >
-              立即备份
+              {busy ? t('backup.badgeSyncing') : t('backup.backupNow')}
             </button>
             <button
               onClick={restoreFromCloud}
@@ -481,7 +737,7 @@ export default function BackupPage() {
               className={btnSoft}
               style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--accent-border)' }}
             >
-              从云端恢复
+              {t('backup.restoreCloud')}
             </button>
           </div>
           {!user && (
@@ -490,44 +746,53 @@ export default function BackupPage() {
               className="w-full mt-2 rounded-xl text-xs font-medium py-2"
               style={{ background: 'var(--surface)', color: 'var(--text-2)', border: '1px solid var(--border)' }}
             >
-              去登录
+              {t('backup.goLogin')}
             </button>
           )}
         </div>
 
         {/* 导出 */}
         <div className="ht-card p-4 mb-3">
-          <div className="text-sm font-bold" style={{ color: 'var(--text)' }}>📤 导出备份</div>
+          <div className="text-sm font-bold" style={{ color: 'var(--text)' }}>{t('backup.exportTitle')}</div>
           <p className="text-[11px] mt-1.5 leading-relaxed" style={{ color: 'var(--muted)' }}>
-            生成一个 .json 文件，包含全部习惯、打卡、目标、倒数日和番茄钟记录。建议每周或每次大量记录后导出一次。
+            {t('backup.exportDesc')}
           </p>
           <div className="text-[11px] mt-2 space-y-1 leading-relaxed" style={{ color: 'var(--text-2)' }}>
-            <div>1. 点「导出并分享文件」，在微信里发给「文件传输助手」或自己</div>
-            <div>2. 换手机后，在新设备打开本页，用「选择文件」导入</div>
-            <div>3. 文件也可以发给小程序导入，两边格式通用</div>
+            {isEn ? (
+              <>
+                <div>{t('backup.exportStep1En')}</div>
+                <div>{t('backup.exportStep2En')}</div>
+              </>
+            ) : (
+              <>
+                <div>{t('backup.exportStep1Cn')}</div>
+                <div>{t('backup.exportStep2Cn')}</div>
+                <div>{t('backup.exportStep3Cn')}</div>
+              </>
+            )}
           </div>
           <div className="grid grid-cols-2 gap-2 mt-2.5">
             <button onClick={exportBackupFile} className={btnPrimary} style={{ background: 'var(--accent)' }}>
-              导出并分享文件
+              {t('backup.exportFileBtn')}
             </button>
             <button
               onClick={exportBackupText}
               className={btnSoft}
               style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--accent-border)' }}
             >
-              复制备份文本
+              {t('backup.copyJsonBtn')}
             </button>
           </div>
           <div className="text-[11px] mt-2" style={{ color: 'var(--muted)' }}>
-            上次导出：{fmtTime(meta.lastExportAt)}
+            {t('backup.lastExport', { time: fmtTime(meta.lastExportAt, emptyTime) })}
           </div>
         </div>
 
         {/* 导入 */}
         <div className="ht-card p-4 mb-3">
-          <div className="text-sm font-bold" style={{ color: 'var(--text)' }}>📥 导入备份</div>
+          <div className="text-sm font-bold" style={{ color: 'var(--text)' }}>{t('backup.importTitle')}</div>
           <p className="text-[11px] mt-1.5 leading-relaxed" style={{ color: 'var(--muted)' }}>
-            从文件或剪贴板读取备份，先预览再确认。不会直接覆盖：你需要选择「合并」或「覆盖」。
+            {t('backup.importDesc')}
           </p>
           <input
             ref={fileRef}
@@ -539,7 +804,7 @@ export default function BackupPage() {
               if (f) {
                 f.text()
                   .then((text) => handleText(text, 'file', f.name))
-                  .catch(() => showToast('读取文件失败'));
+                  .catch(() => showToast(t('backup.toastReadFileFailed')));
               }
               e.currentTarget.value = '';
             }}
@@ -550,21 +815,23 @@ export default function BackupPage() {
               className={btnSoft}
               style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--accent-border)' }}
             >
-              选择文件
+              {t('backup.chooseFile')}
             </button>
             <button
               onClick={importFromClipboard}
               className={btnSoft}
               style={{ background: 'var(--surface)', color: 'var(--text-2)', border: '1px solid var(--border)' }}
             >
-              从剪贴板导入
+              {t('backup.fromClipboard')}
             </button>
           </div>
           <div className="flex items-center justify-between gap-2 mt-3 pt-2" style={{ borderTop: '1px solid var(--border)' }}>
             <div className="min-w-0">
-              <div className="text-xs font-medium" style={{ color: 'var(--text)' }}>恢复自动备份</div>
+              <div className="text-xs font-medium" style={{ color: 'var(--text)' }}>{t('backup.restoreAutoTitle')}</div>
               <div className="text-[10px] mt-0.5 truncate" style={{ color: 'var(--muted)' }}>
-                {autoBackup ? `本机快照 ${fmtIso(autoBackup.savedAt)}` : '本机还没有自动备份'}
+                {autoBackup
+                  ? t('backup.restoreAutoSub', { time: fmtIso(autoBackup.savedAt, emptyTime) })
+                  : t('backup.restoreAutoEmpty')}
               </div>
             </div>
             <button
@@ -573,33 +840,33 @@ export default function BackupPage() {
               className="shrink-0 text-xs font-semibold px-2.5 py-1 rounded-lg disabled:opacity-40"
               style={{ color: 'var(--accent)', background: 'var(--accent-soft)', border: '1px solid var(--accent-border)' }}
             >
-              恢复
+              {t('backup.restoreBtn')}
             </button>
           </div>
           <div className="text-[11px] mt-2" style={{ color: 'var(--muted)' }}>
-            上次导入：{fmtTime(meta.lastImportAt)}
+            {t('backup.lastImport', { time: fmtTime(meta.lastImportAt, emptyTime) })}
           </div>
         </div>
 
         {/* CSV */}
         <div className="ht-card p-4 mb-3">
-          <div className="text-sm font-bold" style={{ color: 'var(--text)' }}>📄 导出 CSV</div>
+          <div className="text-sm font-bold" style={{ color: 'var(--text)' }}>{t('backup.csvTitle')}</div>
           <p className="text-[11px] mt-1.5 leading-relaxed" style={{ color: 'var(--muted)' }}>
-            把打卡记录和目标汇总导出成表格，Excel / WPS 可直接打开。CSV 只用于查看分析，不能用来恢复数据。
+            {t('backup.csvDesc')}
           </p>
           <button
             onClick={exportCsv}
             className={`${btnSoft} w-full mt-2.5`}
             style={{ background: 'var(--surface)', color: 'var(--text-2)', border: '1px solid var(--border)' }}
           >
-            导出 CSV
+            {t('backup.csvBtn')}
           </button>
         </div>
 
         {/* 详细说明 */}
         <div className="ht-card p-4 mb-4">
-          <div className="text-sm font-bold mb-1" style={{ color: 'var(--text)' }}>❓ 详细说明</div>
-          {FAQ.map((item) => (
+          <div className="text-sm font-bold mb-1" style={{ color: 'var(--text)' }}>{t('backup.faqTitle')}</div>
+          {faqItems.map((item) => (
             <div key={item.title} className="py-2" style={{ borderTop: '1px solid var(--border)' }}>
               <div className="text-xs font-semibold" style={{ color: 'var(--text)' }}>{item.title}</div>
               <div className="text-[11px] mt-1 leading-relaxed" style={{ color: 'var(--muted)' }}>{item.body}</div>
@@ -608,7 +875,7 @@ export default function BackupPage() {
         </div>
 
         <p className="text-[10px] text-center leading-relaxed" style={{ color: 'var(--muted-2)' }}>
-          备份文件请妥善保管。云端数据随账号保存，可在账号设置中删除。
+          {t('backup.footerNote')}
         </p>
       </div>
 
@@ -624,31 +891,31 @@ export default function BackupPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-3">
-              <h3 className="text-lg font-bold" style={{ color: 'var(--text)' }}>粘贴备份内容</h3>
+              <h3 className="text-lg font-bold" style={{ color: 'var(--text)' }}>{t('backup.pasteTitle')}</h3>
               <button onClick={() => setSheet('none')} className="text-xl leading-none" style={{ color: 'var(--muted)' }}>✕</button>
             </div>
             <p className="text-xs mb-3 leading-relaxed" style={{ color: 'var(--muted)' }}>
-              浏览器不允许读取剪贴板时，可手动把备份 JSON 粘贴到这里。
+              {t('backup.pasteDesc')}
             </p>
             <textarea
               value={pasteText}
               onChange={(e) => setPasteText(e.target.value)}
-              placeholder="在这里粘贴 JSON…"
+              placeholder={t('backup.pastePlaceholder')}
               className="w-full h-40 rounded-xl text-[11px] font-mono p-3 resize-none"
               style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }}
             />
             <button
               onClick={() => {
                 if (!pasteText.trim()) {
-                  showToast('请先粘贴备份内容');
+                  showToast(t('backup.pasteEmptyToast'));
                   return;
                 }
-                handleText(pasteText, 'paste', '粘贴文本');
+                handleText(pasteText, 'paste', t('backup.sourcePaste'));
               }}
               className="w-full rounded-xl text-white text-sm font-semibold py-2.5 mt-3"
               style={{ background: 'var(--accent)' }}
             >
-              解析并导入
+              {t('backup.parseImportBtn')}
             </button>
           </div>
         </div>
@@ -666,7 +933,9 @@ export default function BackupPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-1">
-              <h3 className="text-lg font-bold" style={{ color: 'var(--text)' }}>导入预览</h3>
+              <h3 className="text-lg font-bold" style={{ color: 'var(--text)' }}>
+                {pending.origin === 'cloud' ? t('backup.previewCloudTitle') : t('backup.previewTitle')}
+              </h3>
               <button onClick={() => setSheet('none')} className="text-xl leading-none" style={{ color: 'var(--muted)' }}>✕</button>
             </div>
             <p className="text-xs mb-3" style={{ color: 'var(--muted)' }}>
@@ -675,10 +944,10 @@ export default function BackupPage() {
 
             <div className="grid grid-cols-4 gap-2 mb-3">
               {[
-                { n: pendingCounts.habits, label: '习惯' },
-                { n: pendingCounts.checkins, label: '打卡' },
-                { n: pendingCounts.goals, label: '目标' },
-                { n: pendingCounts.countdowns, label: '倒数日' },
+                { n: pendingCounts.habits, label: t('nav.habits') },
+                { n: pendingCounts.checkins, label: t('nav.checkin') },
+                { n: pendingCounts.goals, label: t('nav.goals') },
+                { n: pendingCounts.countdowns, label: t('nav.countdowns') },
               ].map((x) => (
                 <div key={x.label} className="rounded-xl py-2 text-center" style={{ background: 'var(--surface)' }}>
                   <div className="text-base font-bold" style={{ color: 'var(--text)' }}>{x.n}</div>
@@ -688,14 +957,24 @@ export default function BackupPage() {
             </div>
 
             <p className="text-[11px] leading-relaxed mb-3" style={{ color: 'var(--muted)' }}>
-              来源：{pending.source === 'app' ? 'App' : pending.source === 'weapp' ? '小程序' : '未知'}
-              {pending.exportedAt ? ` · 导出于 ${pending.exportedAt.slice(0, 10)}` : ''}
+              {t('backup.originLabel', {
+                origin: pending.origin === 'cloud'
+                  ? t('backup.originCloud')
+                  : pending.source === 'app'
+                    ? t('backup.originApp')
+                    : pending.source === 'weapp'
+                      ? t('backup.originWeapp')
+                      : t('backup.originUnknown'),
+              })}
+              {pending.exportedAt ? t('backup.exportedOn', { date: pending.exportedAt.slice(0, 10) }) : ''}
               <br />
-              当前本机：{summaryLine(state)}
-              {pending.origin === 'cloud' && (
+              {t('backup.currentLocal', { summary: summaryLine(state) })}
+              {pending.cloudResult && pending.cloudResult.schemaMissingTables.length > 0 && (
                 <>
                   <br />
-                  云端只同步习惯、打卡和番茄钟，目标与倒数日保留本机。
+                  {t('backup.missingTablesNote', {
+                    tables: pending.cloudResult.schemaMissingTables.join(listSep),
+                  })}
                 </>
               )}
             </p>
@@ -711,7 +990,7 @@ export default function BackupPage() {
               >
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-bold" style={{ color: mode === 'merge' ? 'var(--accent)' : 'var(--text)' }}>
-                    合并导入（推荐）
+                    {t('backup.modeMergeTitle')}
                   </span>
                   <span
                     className="w-4 h-4 rounded-full"
@@ -723,7 +1002,7 @@ export default function BackupPage() {
                   />
                 </div>
                 <div className="text-[11px] mt-1 leading-relaxed" style={{ color: 'var(--text-2)' }}>
-                  保留本机数据；同一个习惯/目标/倒数日以备份为准；打卡按「习惯 + 日期」去重，不会翻倍。
+                  {t('backup.modeMergeDesc')}
                 </div>
               </button>
 
@@ -737,7 +1016,7 @@ export default function BackupPage() {
               >
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-bold" style={{ color: mode === 'replace' ? 'var(--accent)' : 'var(--text)' }}>
-                    覆盖导入
+                    {t('backup.modeReplaceTitle')}
                   </span>
                   <span
                     className="w-4 h-4 rounded-full"
@@ -749,7 +1028,7 @@ export default function BackupPage() {
                   />
                 </div>
                 <div className="text-[11px] mt-1 leading-relaxed" style={{ color: 'var(--muted)' }}>
-                  用备份完全替换本机数据，适合恢复旧手机快照。确认前会自动保留一份当前数据的快照。
+                  {t('backup.modeReplaceDesc')}
                 </div>
               </button>
             </div>
@@ -760,19 +1039,31 @@ export default function BackupPage() {
                 className="rounded-xl text-sm py-2.5"
                 style={{ background: 'var(--surface)', color: 'var(--text-2)', border: '1px solid var(--border)' }}
               >
-                取消
+                {t('common.cancel')}
               </button>
               <button
                 onClick={applyPending}
                 className="rounded-xl text-white text-sm font-semibold py-2.5"
                 style={{ background: 'var(--accent)' }}
               >
-                {mode === 'merge' ? '确认合并' : '确认覆盖'}
+                {mode === 'merge' ? t('backup.confirmMergeBtn') : t('backup.confirmReplaceBtn')}
               </button>
             </div>
           </div>
         </div>
       )}
+
+      {/* 统一风格确认弹窗（替换原生 window.confirm） */}
+      <ConfirmDialog
+        open={confirmReplaceOpen}
+        title={t('backup.confirmReplaceTitle')}
+        message={t('backup.confirmReplaceMsg')}
+        onConfirm={() => {
+          setConfirmReplaceOpen(false);
+          void executeApplyPending();
+        }}
+        onCancel={() => setConfirmReplaceOpen(false)}
+      />
     </div>
   );
 }

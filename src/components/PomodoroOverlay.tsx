@@ -2,16 +2,14 @@ import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import {
-  startSoundscape,
   stopSoundscape,
-  getPlayingState,
   playWorkCompleteSound,
   playBreakEndSound,
 } from '../utils/audio';
 
 // 后台番茄钟计时器：用户从专注页返回打卡页后，番茄钟继续计时。
-// 2026-08-13 起不再显示悬浮框 UI（用户要求去掉），进度改为显示在对应习惯卡片下（见 HabitCard）。
 // 专注结束 → 自动打卡（仅习惯专注）+ 记录 + 切休息；休息结束 → 停音乐并清理状态。
+// 不再强行重启用户手动关掉的背景音乐。
 export default function PomodoroOverlay() {
   const { state, addCheckin, addPomodoroRecord, startBreak, stopPomodoro } = useApp();
   const location = useLocation();
@@ -23,9 +21,9 @@ export default function PomodoroOverlay() {
 
   const isOnTimerPage = location.pathname === '/pomodoro-timer';
 
-  // 背景计时（专注页有自己的计时器，两者互斥；暂停时不计时）
+  // 背景计时（专注页有自己的计时器，两者互斥；暂停或正计时模式不触发倒计时自动结束）
   useEffect(() => {
-    if (!activePomodoro || isOnTimerPage || activePomodoro.pausedAt) return;
+    if (!activePomodoro || isOnTimerPage || activePomodoro.pausedAt || activePomodoro.mode === 'stopwatch') return;
 
     const phaseDuration = activePomodoro.isBreak
       ? activePomodoro.breakMinutes * 60
@@ -33,7 +31,7 @@ export default function PomodoroOverlay() {
 
     const tick = () => {
       const p = pomoRef.current;
-      if (!p || p.pausedAt) return;
+      if (!p || p.pausedAt || p.mode === 'stopwatch') return;
       const elapsed = Math.floor((Date.now() - p.phaseStartedAt) / 1000);
       const left = Math.max(0, phaseDuration - elapsed);
       if (left <= 0) {
@@ -50,7 +48,12 @@ export default function PomodoroOverlay() {
           if (!p.goalId && p.habitId !== 'free-focus') {
             addCheckin(p.habitId, p.date);
           }
-          addPomodoroRecord(p.workMinutes, p.goalId || (p.habitId !== 'free-focus' ? p.habitId : undefined), p.date);
+          addPomodoroRecord(
+            p.workMinutes,
+            p.goalId || (p.habitId !== 'free-focus' ? p.habitId : undefined),
+            p.date,
+            { mode: 'pomodoro' },
+          );
           playWorkCompleteSound();
           startBreak();
         }
@@ -63,14 +66,7 @@ export default function PomodoroOverlay() {
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
-  }, [activePomodoro?.phaseStartedAt, activePomodoro?.isBreak, activePomodoro?.pausedAt, isOnTimerPage]);
-
-  // 返回打卡页且番茄钟仍在进行（且未暂停）时，若没在放音乐则自动播放专注白噪音
-  useEffect(() => {
-    if (activePomodoro && !activePomodoro.pausedAt && !isOnTimerPage && !getPlayingState()) {
-      startSoundscape('fire');
-    }
-  }, [activePomodoro, isOnTimerPage]);
+  }, [activePomodoro?.phaseStartedAt, activePomodoro?.isBreak, activePomodoro?.pausedAt, activePomodoro?.mode, isOnTimerPage]);
 
   return null;
 }

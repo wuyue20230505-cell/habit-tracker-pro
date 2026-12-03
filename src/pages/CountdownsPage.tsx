@@ -3,12 +3,14 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
+import { useI18n } from '../i18n';
 import { calcDays, formatCountdownDate, isTomorrow } from '../utils/countdown';
 import { solarToLunar, formatLunarDate } from '../utils/lunar';
 import type { Countdown } from '../types';
 
 export default function CountdownsPage() {
   const { state } = useApp();
+  const { t, lang, isEn } = useI18n();
   const navigate = useNavigate();
   const [showPast, setShowPast] = useState(false);
 
@@ -20,7 +22,7 @@ export default function CountdownsPage() {
   const pastList: Countdown[] = [];
 
   for (const c of state.countdowns) {
-    const { isPast } = calcDays(c.targetDate, c.repeat, skipOf(c), c.calendarType);
+    const { isPast } = calcDays(c.targetDate, c.repeat, skipOf(c), c.calendarType, undefined, lang);
     if (isPast && c.repeat === 'none') {
       pastList.push(c);
     } else {
@@ -32,15 +34,15 @@ export default function CountdownsPage() {
   const sortActive = (list: Countdown[]) => [...list].sort((a, b) => {
     if (a.pinned && !b.pinned) return -1;
     if (!a.pinned && b.pinned) return 1;
-    const da = calcDays(a.targetDate, a.repeat, skipOf(a), a.calendarType);
-    const db = calcDays(b.targetDate, b.repeat, skipOf(b), b.calendarType);
+    const da = calcDays(a.targetDate, a.repeat, skipOf(a), a.calendarType, undefined, lang);
+    const db = calcDays(b.targetDate, b.repeat, skipOf(b), b.calendarType, undefined, lang);
     return da.days - db.days;
   });
 
   // 最近过期的排前面（已过天数越少越靠前）
   const sortPast = (list: Countdown[]) => [...list].sort((a, b) => {
-    const da = calcDays(a.targetDate, a.repeat, skipOf(a), a.calendarType);
-    const db = calcDays(b.targetDate, b.repeat, skipOf(b), b.calendarType);
+    const da = calcDays(a.targetDate, a.repeat, skipOf(a), a.calendarType, undefined, lang);
+    const db = calcDays(b.targetDate, b.repeat, skipOf(b), b.calendarType, undefined, lang);
     return da.days - db.days;
   });
 
@@ -49,13 +51,20 @@ export default function CountdownsPage() {
   const displayList = showPast ? pastSorted : activeSorted;
 
   const renderCard = (c: Countdown) => {
-    const { days, isPast, label, nextDate } = calcDays(c.targetDate, c.repeat, skipOf(c), c.calendarType);
+    const { days, isPast, label, nextDate } = calcDays(
+      c.targetDate,
+      c.repeat,
+      skipOf(c),
+      c.calendarType,
+      undefined,
+      lang,
+    );
     const tomorrow = !isPast && isTomorrow(c.targetDate, c.repeat, c.calendarType);
     const skipActive = !!(c.skipHolidays || c.skipWeekends);
 
     const displayDate = c.repeat !== 'none' ? nextDate : c.targetDate;
     let dateDisplay = formatCountdownDate(displayDate);
-    if (c.calendarType === 'lunar') {
+    if (c.calendarType === 'lunar' && !isEn) {
       try {
         const lunar = solarToLunar(displayDate);
         dateDisplay = formatLunarDate(lunar);
@@ -86,7 +95,11 @@ export default function CountdownsPage() {
 
         <div className="flex items-baseline justify-center gap-1 py-1">
           <span className="text-5xl font-extrabold leading-none">{days}</span>
-          <span className="text-base font-medium opacity-85">{skipActive ? '个工作日' : '天'}</span>
+          <span className="text-base font-medium opacity-85">
+            {skipActive
+              ? t(days === 1 ? 'countdown.unitWorkday' : 'countdown.unitWorkdays')
+              : t(days === 1 ? 'countdown.unitDay' : 'countdown.unitDays')}
+          </span>
         </div>
 
         <div className="flex items-end justify-between gap-2 mt-2">
@@ -101,9 +114,9 @@ export default function CountdownsPage() {
     <div className="ht-page">
       <div className="ht-wrap">
         {/* 头部 */}
-        <div className="flex items-center gap-3 mb-4">
-          <h1 className="ht-title flex-1">倒数日</h1>
-          <div className="flex gap-1.5">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-4">
+          <h1 className="ht-title flex-1 min-w-0">{t('countdowns.title')}</h1>
+          <div className="flex gap-1.5 shrink-0">
             <button
               onClick={() => setShowPast(false)}
               className={`text-xs px-3 py-1.5 rounded-full font-medium ${
@@ -111,7 +124,7 @@ export default function CountdownsPage() {
               }`}
               style={!showPast ? { background: '#6366f1' } : { background: 'var(--surface)', color: 'var(--muted)' }}
             >
-              进行中 {activeSorted.length}
+              {t('countdowns.tabActive', { count: activeSorted.length })}
             </button>
             <button
               onClick={() => setShowPast(true)}
@@ -120,7 +133,7 @@ export default function CountdownsPage() {
               }`}
               style={showPast ? { background: '#6366f1' } : { background: 'var(--surface)', color: 'var(--muted)' }}
             >
-              已过 {pastSorted.length}
+              {t('countdowns.tabPast', { count: pastSorted.length })}
             </button>
           </div>
         </div>
@@ -129,8 +142,10 @@ export default function CountdownsPage() {
         {displayList.length === 0 ? (
           <div className="flex flex-col items-center gap-3 mt-24">
             <span className="text-5xl opacity-60">{showPast ? '📭' : '📅'}</span>
-            <span className="text-sm" style={{ color: 'var(--text-2)' }}>{showPast ? '没有已过的倒数日' : '还没有倒数日'}</span>
-            {!showPast && <span className="text-xs" style={{ color: 'var(--muted)' }}>点击右下角 + 创建</span>}
+            <span className="text-sm" style={{ color: 'var(--text-2)' }}>
+              {showPast ? t('countdowns.emptyPast') : t('countdowns.emptyActive')}
+            </span>
+            {!showPast && <span className="text-xs" style={{ color: 'var(--muted)' }}>{t('countdowns.emptyHint')}</span>}
           </div>
         ) : (
           <div className="flex flex-col gap-3">
@@ -144,7 +159,7 @@ export default function CountdownsPage() {
             onClick={() => navigate('/countdowns/new')}
             className="fixed bottom-24 right-6 z-20 w-14 h-14 rounded-full text-white text-3xl flex items-center justify-center shadow-lg shadow-indigo-500/30 active:scale-95 transition-transform"
             style={{ background: '#6366f1' }}
-            aria-label="新建倒数日"
+            aria-label={t('countdowns.newAria')}
           >
             +
           </button>

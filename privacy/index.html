@@ -3,75 +3,205 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>隐私政策 - 打卡番茄钟</title>
+  <title>隐私政策 / Privacy Policy - PaperHabit</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { background: #111827; color: #e5e7eb; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.8; min-height: 100vh; }
-    .container { max-width: 700px; margin: 0 auto; padding: 48px 24px; }
-    h1 { font-size: 28px; color: #fff; margin-bottom: 4px; }
-    .date { font-size: 14px; color: rgba(255,255,255,0.4); margin-bottom: 32px; }
+    body { background: #fff9e8; color: #4a3f2a; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.8; min-height: 100vh; }
+    @media (prefers-color-scheme: dark) {
+      body { background: #14110c; color: #efe6d3; }
+      h1, h2, strong { color: #efe6d3; }
+      p, li { color: #cdbfa3; }
+      .date { color: #a99b7f; }
+      .lang-btn { background: #241f16; color: #cdbfa3; border-color: #3a3224; }
+      .lang-btn.active { background: #6366f1; color: #fff; border-color: #6366f1; }
+    }
+    .container { max-width: 700px; margin: 0 auto; padding: 40px 24px 64px; }
+    .topbar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 20px; }
+    .lang-btn { border: 1px solid #e2d5b8; background: #fff5d8; color: #5b4d33; border-radius: 999px; padding: 5px 14px; font-size: 13px; cursor: pointer; font-weight: 600; }
+    .lang-btn.active { background: #6366f1; color: #fff; border-color: #6366f1; }
+    h1 { font-size: 28px; margin-bottom: 4px; }
+    .date { font-size: 14px; color: #a09070; margin-bottom: 28px; }
     section { margin-bottom: 24px; }
-    h2 { font-size: 17px; color: #fff; margin-bottom: 8px; }
-    p, li { font-size: 15px; color: rgba(255,255,255,0.75); }
+    h2 { font-size: 17px; margin-bottom: 8px; }
+    p, li { font-size: 15px; color: #7a6a48; }
     ul { padding-left: 20px; }
-    li { margin-bottom: 4px; }
+    li { margin-bottom: 6px; }
+    .hidden { display: none; }
   </style>
 </head>
 <body>
 <div class="container">
-  <h1>隐私政策</h1>
-  <p class="date">更新日期：2026年7月30日</p>
+  <div class="topbar">
+    <button id="btn-zh" class="lang-btn" type="button" onclick="setPolicyLang('zh-CN')">简体中文</button>
+    <button id="btn-en" class="lang-btn" type="button" onclick="setPolicyLang('en')">English</button>
+  </div>
 
-  <p style="margin-bottom:16px">打卡番茄钟（以下简称"本应用"）非常重视用户隐私。本隐私政策说明我们如何收集、使用和保护您的个人信息。</p>
+  <!-- 简体中文版 -->
+  <article id="policy-zh">
+    <h1>隐私政策</h1>
+    <p class="date">更新日期：2026年12月2日</p>
 
-  <section>
-    <h2>1. 信息收集</h2>
-    <ul>
-      <li>注册账号时，我们收集您的邮箱地址、昵称和头像</li>
-      <li>您创建的打卡习惯和打卡记录</li>
-      <li>番茄钟专注时长记录</li>
-    </ul>
-  </section>
+    <p style="margin-bottom:20px">打卡番茄钟（以下简称“本应用”）非常重视用户隐私。本隐私政策说明本应用如何收集、使用、存储和保护您的个人信息，以及您对这些信息所享有的权利。</p>
 
-  <section>
-    <h2>2. 信息使用</h2>
-    <ul>
-      <li>上述信息仅用于提供核心功能服务（习惯追踪、数据统计、排行榜）</li>
-      <li>昵称和头像在排行榜中公开展示</li>
-      <li>我们不会将您的信息用于任何其他目的</li>
-    </ul>
-  </section>
+    <section>
+      <h2>1. 我们收集的信息</h2>
+      <ul>
+        <li><strong>账号信息</strong>：注册账号时，我们收集您的邮箱地址、昵称和头像（emoji、卡通头像或压缩后的自选图片）。未登录使用时不会收集任何账号信息。</li>
+        <li><strong>习惯与打卡数据</strong>：您创建的习惯名称、图标、颜色、频率、排序、打卡日期与备注。</li>
+        <li><strong>目标、倒数日与番茄钟</strong>：您创建的养成/戒除目标与记录、倒数日及封面、番茄钟专注时长与偏好设置。</li>
+        <li><strong>设备信息</strong>：本应用不收集设备标识符（如 IMEI、MAC 地址、Android ID）、位置信息或其他设备敏感数据。</li>
+      </ul>
+    </section>
 
-  <section>
-    <h2>3. 数据存储</h2>
-    <ul>
-      <li>数据存储在 Supabase 云服务器（新加坡区域）</li>
-      <li>采用行业标准加密技术保护数据传输和存储安全</li>
-    </ul>
-  </section>
+    <section>
+      <h2>2. 信息的使用</h2>
+      <ul>
+        <li><strong>仅用于核心功能</strong>：习惯打卡记录、目标与倒数日管理、数据统计图表、排行榜排名展示、番茄钟计时与跨设备云同步。</li>
+        <li><strong>公开展示</strong>：登录并参与排行时，您的昵称和公开头像（不含本地原图）会在排行榜中展示给其他用户。</li>
+        <li><strong>不用于商业</strong>：我们不会将您的个人信息用于广告投放、用户画像分析、自动化决策或任何其他商业目的。</li>
+        <li><strong>不分享</strong>：我们不会将您的个人信息出售或分享给任何第三方。</li>
+      </ul>
+    </section>
 
-  <section>
-    <h2>4. 数据删除与隐私权利</h2>
-    <ul>
-      <li>您可以随时在应用内删除账号，所有数据将被永久删除</li>
-      <li>您可以随时查看和修改个人资料（昵称、头像）</li>
-      <li>联系邮箱：515327096@qq.com</li>
-    </ul>
-  </section>
+    <section>
+      <h2>3. 信息的存储与安全</h2>
+      <ul>
+        <li><strong>云端存储</strong>：登录后的数据存储在 Supabase 云服务器（开启行级隔离 RLS，仅本人可读写），全程采用 TLS 加密传输。</li>
+        <li><strong>网页托管</strong>：网页端托管于 Vercel 平台。</li>
+        <li><strong>本地数据</strong>：本地数据存储在您设备的 localStorage 中，支持完全离线使用，仅限您本地访问。</li>
+      </ul>
+    </section>
 
-  <section>
-    <h2>5. 第三方服务</h2>
-    <ul>
-      <li>本应用使用 Supabase 提供后端服务</li>
-      <li>使用 Vercel 提供网页托管</li>
-      <li>以上服务均符合行业安全标准</li>
-    </ul>
-  </section>
+    <section>
+      <h2>4. 您的隐私权利</h2>
+      <ul>
+        <li><strong>访问权</strong>：您可随时在应用内查看您的所有个人数据、打卡、目标与倒数日记录。</li>
+        <li><strong>修改权</strong>：您可随时在应用内无限次修改昵称、头像等个人资料。</li>
+        <li><strong>数据导出</strong>：您可随时在「统计 → 数据备份与迁移」一键导出完整 JSON 备份或 CSV 表格。</li>
+        <li><strong>删除权</strong>：您可在应用内「个人资料」自行永久删除账号，所有云端数据（习惯、打卡、目标、倒数日、番茄钟、设置、排行榜）将立即级联清除，不可恢复。</li>
+        <li><strong>撤回同意</strong>：您可随时通过删除账号或卸载应用撤回对隐私政策的同意，无需额外审批。</li>
+      </ul>
+    </section>
 
-  <section>
-    <h2>6. 联系我们</h2>
-    <p>如有任何隐私相关问题，请联系：515327096@qq.com</p>
-  </section>
+    <section>
+      <h2>5. 第三方服务</h2>
+      <ul>
+        <li><strong>Supabase</strong>：提供用户认证与加密云端数据存储服务（https://supabase.com/privacy）。</li>
+        <li><strong>Vercel</strong>：提供网页托管服务（https://vercel.com/legal/privacy-policy）。</li>
+        <li><strong>合规声明</strong>：以上第三方服务均符合 GDPR 和行业安全标准。</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>6. 儿童隐私</h2>
+      <p>本应用不面向 13 岁以下儿童。我们不会故意收集儿童的个人信息。如发现儿童信息被收集，请立即联系我们删除。</p>
+    </section>
+
+    <section>
+      <h2>7. 隐私政策更新</h2>
+      <p>本隐私政策可能不时更新。更新后将在应用内以弹窗方式通知您，重大变更将重新征得您的同意。</p>
+    </section>
+
+    <section>
+      <h2>8. 联系我们</h2>
+      <p>如有任何隐私相关问题、投诉或建议，请联系：515327096@qq.com。我们将在 15 个工作日内回复您的请求。</p>
+    </section>
+  </article>
+
+  <!-- English Edition -->
+  <article id="policy-en" class="hidden">
+    <h1>Privacy Policy</h1>
+    <p class="date">Last updated: December 2, 2026</p>
+
+    <p style="margin-bottom:20px">PaperHabit ("the App") respects your privacy. This Privacy Policy explains what information we collect, how we use and store it, and the rights you have over your personal data.</p>
+
+    <section>
+      <h2>1. Information We Collect</h2>
+      <ul>
+        <li><strong>Account Information</strong>: When you create an account, we collect your email address, display name, and avatar (emoji, cartoon avatar, or compressed uploaded image). No account information is collected in offline local mode.</li>
+        <li><strong>Habits &amp; Check-ins</strong>: Habit titles, icons, colors, schedules, order, check-in dates, skip flags, and notes you create.</li>
+        <li><strong>Goals, Countdowns &amp; Focus</strong>: Build/limit goals and event logs, countdowns and cover images, Pomodoro/Stopwatch logs, and app preferences.</li>
+        <li><strong>Device Identifiers</strong>: We do NOT collect IMEI, MAC address, Android ID, GPS location, or other sensitive hardware identifiers.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>2. How We Use Information</h2>
+      <ul>
+        <li><strong>Core Features Only</strong>: Habit tracking, goal and countdown management, statistics charts, optional leaderboard rankings, focus timers, and cross-device cloud sync.</li>
+        <li><strong>Public Leaderboard</strong>: If you sign in and appear on the leaderboard, your display name and public avatar (never your private uploaded photo) are visible to other signed-in users.</li>
+        <li><strong>No Ads or Profiling</strong>: We never use your data for advertising, behavioral profiling, automated decision-making, or commercial resale.</li>
+        <li><strong>No Third-Party Selling</strong>: We never sell or rent your personal information to third parties.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>3. Storage &amp; Security</h2>
+      <ul>
+        <li><strong>Cloud Storage</strong>: Signed-in data is stored on Supabase with Row-Level Security (RLS) so only your account can read or modify your records, encrypted in transit via TLS.</li>
+        <li><strong>Web Hosting</strong>: The Web PWA is hosted on Vercel.</li>
+        <li><strong>Local Storage</strong>: Local data is stored in your device browser storage for 100% offline use and remains accessible only on your device.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>4. Your Privacy Rights</h2>
+      <ul>
+        <li><strong>Access</strong>: View all your habits, check-ins, goals, countdowns, and focus history inside the app at any time.</li>
+        <li><strong>Edit</strong>: Update your display name, avatar, and records freely without limits.</li>
+        <li><strong>Data Export</strong>: Export a complete JSON backup or CSV spreadsheet anytime under Stats → Backup &amp; Cloud Sync.</li>
+        <li><strong>Account Deletion</strong>: Permanently delete your account in Profile at any time. All cloud data (habits, check-ins, goals, countdowns, focus logs, settings, and leaderboard entry) is immediately and irreversibly erased.</li>
+        <li><strong>Withdraw Consent</strong>: Withdraw consent anytime by deleting your account or uninstalling the app.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>5. Third-Party Infrastructure</h2>
+      <ul>
+        <li><strong>Supabase</strong>: Authentication and encrypted cloud database (https://supabase.com/privacy).</li>
+        <li><strong>Vercel</strong>: Static web application hosting (https://vercel.com/legal/privacy-policy).</li>
+        <li><strong>Compliance</strong>: Both providers adhere to GDPR and industry security standards.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>6. Children's Privacy</h2>
+      <p>This app is not directed to children under 13. We do not knowingly collect personal information from children. Contact us immediately if you believe a child has provided personal data.</p>
+    </section>
+
+    <section>
+      <h2>7. Policy Updates</h2>
+      <p>We may update this Privacy Policy periodically. Material changes will be presented inside the app for your renewed consent.</p>
+    </section>
+
+    <section>
+      <h2>8. Contact Us</h2>
+      <p>For privacy questions, requests, or feedback, please email support@paperhabit.app. We respond within 15 business days.</p>
+    </section>
+  </article>
 </div>
+<script>
+  function setPolicyLang(lang) {
+    var isEn = lang === 'en';
+    document.documentElement.lang = isEn ? 'en' : 'zh-CN';
+    document.title = isEn ? 'Privacy Policy - PaperHabit' : '隐私政策 - 打卡番茄钟';
+    document.getElementById('policy-zh').classList.toggle('hidden', isEn);
+    document.getElementById('policy-en').classList.toggle('hidden', !isEn);
+    document.getElementById('btn-zh').classList.toggle('active', !isEn);
+    document.getElementById('btn-en').classList.toggle('active', isEn);
+  }
+  (function init() {
+    var params = new URLSearchParams(window.location.search);
+    var q = (params.get('lang') || '').toLowerCase();
+    if (q === 'en' || q.indexOf('en-') === 0) { setPolicyLang('en'); return; }
+    if (q === 'zh' || q.indexOf('zh-') === 0) { setPolicyLang('zh-CN'); return; }
+    try {
+      var saved = localStorage.getItem('habit-lang-pref');
+      if (saved === 'en' || saved === 'zh-CN') { setPolicyLang(saved); return; }
+    } catch (e) {}
+    var nav = (navigator.language || '').toLowerCase();
+    setPolicyLang(nav && nav.indexOf('zh') !== 0 ? 'en' : 'zh-CN');
+  })();
+</script>
 </body>
 </html>

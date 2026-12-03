@@ -1,0 +1,43 @@
+name: Supabase Free Tier Keepalive
+
+on:
+  schedule:
+    # Run every 5 days at 03:00 UTC to prevent Supabase Free tier 7-day inactivity pause
+    - cron: '0 3 */5 * *'
+  workflow_dispatch:
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase Auth Health & PostgREST
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in repository secrets."
+            echo "Please configure them in GitHub Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+          BASE_URL="${SUPABASE_URL%/}"
+
+          echo "Checking Auth health..."
+          curl -fsS --max-time 20 \
+            -H "apikey: ${SUPABASE_ANON_KEY}" \
+            "${BASE_URL}/auth/v1/health"
+          echo ""
+
+          echo "Running lightweight read-only DB query..."
+          # New sb_publishable_... keys are not JWTs and can trigger HTTP 401 if passed in Authorization: Bearer
+          AUTH_ARGS=(-H "apikey: ${SUPABASE_ANON_KEY}")
+          if [[ "${SUPABASE_ANON_KEY}" == eyJ* ]]; then
+            AUTH_ARGS+=(-H "Authorization: Bearer ${SUPABASE_ANON_KEY}")
+          fi
+          curl -fsS --max-time 20 \
+            "${AUTH_ARGS[@]}" \
+            "${BASE_URL}/rest/v1/leaderboard?select=id&limit=1"
+          echo ""
+          echo "Supabase keepalive succeeded."

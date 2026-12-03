@@ -1,8 +1,11 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
+const isEn = (process.env.VITE_EDITION || '').trim().toLowerCase() === 'en';
+const customAppName = (process.env.VITE_APP_NAME || '').trim();
+
 const config: CapacitorConfig = {
-  appId: 'com.habitracker.app',
-  appName: '打卡番茄钟',
+  appId: isEn ? 'com.paperhabit.app' : 'com.habitracker.app',
+  appName: customAppName || (isEn ? 'PaperHabit' : '打卡番茄钟'),
   webDir: 'dist',
   plugins: {
     LocalNotifications: {

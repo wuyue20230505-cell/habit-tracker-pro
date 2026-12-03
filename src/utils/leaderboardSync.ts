@@ -1,35 +1,33 @@
-import { supabase } from '../lib/supabase';
+import { getSupabase } from '../lib/supabase';
 import type { Habit, Checkin } from '../types';
-import { formatLocalDate, getWeekStart, today } from './date';
+import { translate } from '../i18n';
+import { diffDays, formatLocalDate, getWeekStart, shiftDate, today } from './date';
 
-// ── 计算连续打卡天数 ──────────────────────────────
+// ── 计算连续打卡天数（UTC 整数天差，免疫夏令时 DST） ──────────
 function calcStreak(checkins: Checkin[], habitId?: string): number {
   const dates = checkins
-    .filter((c) => !habitId || c.habitId === habitId)
+    .filter((c) => !c.skipped && (!habitId || c.habitId === habitId))
     .map((c) => c.date);
 
   const unique = [...new Set(dates)].sort().reverse();
   if (unique.length === 0) return 0;
 
   let streak = 0;
-  const todayStr = today();
-  let expected = new Date(todayStr + 'T00:00:00');
+  let expected = today();
 
   for (const d of unique) {
-    const actual = new Date(d + 'T00:00:00');
-    const diff = (expected.getTime() - actual.getTime()) / 86400000;
+    const diff = diffDays(d, expected);
 
     if (diff === 0) {
       streak++;
-      expected.setDate(expected.getDate() - 1);
+      expected = shiftDate(expected, -1);
     } else if (diff === 1 && streak === 0) {
-      // today not checked in yet, check yesterday
+      // 今天还没打卡，允许从昨天起算
       streak++;
-      expected = new Date(actual.getTime() - 86400000);
+      expected = shiftDate(d, -1);
     } else if (diff > 1) {
       break;
     } else {
-      // skip duplicate dates
       continue;
     }
   }
@@ -38,7 +36,7 @@ function calcStreak(checkins: Checkin[], habitId?: string): number {
 
 function calcLongestStreak(checkins: Checkin[], habitId?: string): number {
   const dates = checkins
-    .filter((c) => !habitId || c.habitId === habitId)
+    .filter((c) => !c.skipped && (!habitId || c.habitId === habitId))
     .map((c) => c.date);
 
   const unique = [...new Set(dates)].sort();
@@ -47,13 +45,11 @@ function calcLongestStreak(checkins: Checkin[], habitId?: string): number {
   let longest = 1;
   let current = 1;
   for (let i = 1; i < unique.length; i++) {
-    const prev = new Date(unique[i - 1] + 'T00:00:00');
-    const curr = new Date(unique[i] + 'T00:00:00');
-    const diff = (curr.getTime() - prev.getTime()) / 86400000;
+    const diff = diffDays(unique[i - 1], unique[i]);
     if (diff === 1) {
       current++;
       longest = Math.max(longest, current);
-    } else {
+    } else if (diff > 1) {
       current = 1;
     }
   }
@@ -63,17 +59,28 @@ function calcLongestStreak(checkins: Checkin[], habitId?: string): number {
 // ── 今日 / 本周 / 本月打卡数 ──────────────────────
 function thisDayCount(checkins: Checkin[]): number {
   const todayStr = today();
-  return checkins.filter(c => c.date === todayStr).length;
+  return checkins.filter((c) => !c.skipped && c.date === todayStr).length;
 }
 
 function thisWeekCount(checkins: Checkin[]): number {
   const mondayStr = formatLocalDate(getWeekStart(new Date()));
-  return checkins.filter((c) => c.date >= mondayStr).length;
+  return checkins.filter((c) => !c.skipped && c.date >= mondayStr).length;
 }
 
 function thisMonthCount(checkins: Checkin[]): number {
-  const prefix = today().slice(0, 7); // "2026-07"
-  return checkins.filter((c) => c.date.startsWith(prefix)).length;
+  const prefix = today().slice(0, 7);
+  return checkins.filter((c) => !c.skipped && c.date.startsWith(prefix)).length;
+}
+
+/**
+ * 排行榜头像安全规整：
+ * 绝不把 Base64 data: 大图写入公共 leaderboard 表（避免拉一次榜消耗数 MB 免费流量）。
+ */
+export function safeLeaderboardAvatar(userId: string, rawAvatar?: string | null): string {
+  if (!rawAvatar || rawAvatar === 'custom' || rawAvatar.startsWith('data:')) {
+    return `https://api.dicebear.com/7.x/thumbs/svg?seed=${userId.slice(0, 8)}`;
+  }
+  return rawAvatar.slice(0, 200);
 }
 
 // ── 主入口：同步当前用户数据到排行榜 ──────────
@@ -83,45 +90,48 @@ export async function syncToLeaderboard(
   pomodoroRecords: { date: string; minutes: number }[],
   displayName?: string,
 ) {
-  if (!supabase) return; // Supabase 未配置
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return; // 未登录不上报
+  const supabase = getSupabase();
+  if (!supabase) return;
+  const { data: { session } } = await supabase.auth.getSession();
+  const user = session?.user;
+  if (!user) return;
 
-  const lastDate = checkins.length > 0
-    ? [...checkins].sort((a, b) => b.date.localeCompare(a.date))[0].date
+  const realCheckins = checkins.filter((c) => !c.skipped);
+  const lastDate = realCheckins.length > 0
+    ? [...realCheckins].sort((a, b) => b.date.localeCompare(a.date))[0].date
     : null;
 
   const existing = await supabase
     .from('leaderboard')
-    .select('weekly_checkins, month_checkins, last_checkin_date, longest_streak')
+    .select('longest_streak')
     .eq('user_id', user.id)
     .maybeSingle();
 
   const prevLongest = existing.data?.longest_streak ?? 0;
 
-  const newStreak = calcStreak(checkins);
-  const newLongest = Math.max(prevLongest, calcLongestStreak(checkins));
+  const newStreak = calcStreak(realCheckins);
+  const newLongest = Math.max(prevLongest, calcLongestStreak(realCheckins));
 
   // 专注时长统计
   const todayStr = today();
   const weekStart = formatLocalDate(getWeekStart(new Date()));
   const monthStart = todayStr.slice(0, 7);
-  const totalPomodoro = pomodoroRecords.reduce((s,r)=>s+r.minutes,0);
-  const dailyPomodoro = pomodoroRecords.filter(r=>r.date===todayStr).reduce((s,r)=>s+r.minutes,0);
-  const weeklyPomodoro = pomodoroRecords.filter(r=>r.date>=weekStart).reduce((s,r)=>s+r.minutes,0);
-  const monthlyPomodoro = pomodoroRecords.filter(r=>r.date.startsWith(monthStart)).reduce((s,r)=>s+r.minutes,0);
+  const totalPomodoro = pomodoroRecords.reduce((s, r) => s + r.minutes, 0);
+  const dailyPomodoro = pomodoroRecords.filter((r) => r.date === todayStr).reduce((s, r) => s + r.minutes, 0);
+  const weeklyPomodoro = pomodoroRecords.filter((r) => r.date >= weekStart).reduce((s, r) => s + r.minutes, 0);
+  const monthlyPomodoro = pomodoroRecords.filter((r) => r.date.startsWith(monthStart)).reduce((s, r) => s + r.minutes, 0);
 
   const md = user.user_metadata || {};
   const payload = {
     user_id: user.id,
-    display_name: displayName || md?.username || user.email?.split('@')[0] || '匿名用户',
-    avatar_emoji: md?.avatar || '🏃',
-    total_checkins: checkins.length,
-    daily_checkins: thisDayCount(checkins),
+    display_name: displayName || md?.username || user.email?.split('@')[0] || translate('common.anonymous'),
+    avatar_emoji: safeLeaderboardAvatar(user.id, md?.avatar),
+    total_checkins: realCheckins.length,
+    daily_checkins: thisDayCount(realCheckins),
     current_streak: newStreak,
     longest_streak: newLongest,
-    weekly_checkins: thisWeekCount(checkins),
-    month_checkins: thisMonthCount(checkins),
+    weekly_checkins: thisWeekCount(realCheckins),
+    month_checkins: thisMonthCount(realCheckins),
     habit_count: habits.filter((h) => !h.archived).length,
     total_pomodoro: totalPomodoro,
     daily_pomodoro: dailyPomodoro,
@@ -131,7 +141,6 @@ export async function syncToLeaderboard(
     updated_at: new Date().toISOString(),
   };
 
-  // Upsert: insert if new, update if exists
   const { error } = await supabase
     .from('leaderboard')
     .upsert(payload, { onConflict: 'user_id' });
@@ -164,17 +173,16 @@ export type LeaderboardEntry = {
 
 export type RankBy = 'daily_pomodoro' | 'weekly_pomodoro' | 'monthly_pomodoro' | 'total_pomodoro';
 
-// ── 时间过滤辅助 ──────────────────────────────
 function getPeriodStart(rankBy: RankBy): string | null {
   const now = new Date();
   switch (rankBy) {
-    case 'daily_pomodoro':   // 今日 0 点
+    case 'daily_pomodoro':
       return today();
-    case 'weekly_pomodoro':  // 本周一
+    case 'weekly_pomodoro':
       return formatLocalDate(getWeekStart(now));
-    case 'monthly_pomodoro': // 本月 1 号
+    case 'monthly_pomodoro':
       return today().slice(0, 7) + '-01';
-    default:                 // total — 永不重置
+    default:
       return null;
   }
 }
@@ -183,16 +191,15 @@ export async function fetchLeaderboard(
   rankBy: RankBy = 'daily_pomodoro',
   limit = 50,
 ): Promise<LeaderboardEntry[]> {
+  const supabase = getSupabase();
   if (!supabase) return [];
 
   let query = supabase.from('leaderboard').select('*');
 
-  // 日榜 / 周榜 / 月榜：只显示当前周期内同步过的用户
   const periodStart = getPeriodStart(rankBy);
   if (periodStart) {
     query = query.gte('updated_at', periodStart);
   }
-  // 总榜：不过滤，永不重置
 
   query = query.order(rankBy, { ascending: false }).limit(limit);
 
@@ -205,20 +212,19 @@ export async function fetchLeaderboard(
   return data as LeaderboardEntry[];
 }
 
-// ── 获取当前用户排名 ────────────────────────────
 export async function fetchMyRank(rankBy: RankBy): Promise<number | null> {
+  const supabase = getSupabase();
   if (!supabase) return null;
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { session } } = await supabase.auth.getSession();
+  const user = session?.user;
   if (!user) return null;
 
   let query = supabase.from('leaderboard').select('user_id');
 
-  // 日榜 / 周榜 / 月榜：只用当前周期内的数据
   const periodStart = getPeriodStart(rankBy);
   if (periodStart) {
     query = query.gte('updated_at', periodStart);
   }
-  // 总榜：不过滤
 
   query = query.order(rankBy, { ascending: false });
 

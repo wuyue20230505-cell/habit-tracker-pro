@@ -1,11 +1,57 @@
 // 全局按钮点击反馈：触感震动 + 轻柔按压音效（pointerdown 即时触发，不拖慢点击）
 // 视觉按压缩放/变暗在 index.css 中统一处理（button/[data-tap]:active）
 
+const FEEDBACK_CACHE_KEY = 'habit-feedback-pref';
+
 let initialized = false;
 let audioCtx: AudioContext | null = null;
 let lastFeedbackAt = 0;
+let soundEnabled = true;
+let hapticEnabled = true;
+
+function loadCachedFeedbackSettings(): void {
+  try {
+    const raw = localStorage.getItem(FEEDBACK_CACHE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as { soundEnabled?: boolean; hapticEnabled?: boolean };
+    if (typeof parsed.soundEnabled === 'boolean') soundEnabled = parsed.soundEnabled;
+    if (typeof parsed.hapticEnabled === 'boolean') hapticEnabled = parsed.hapticEnabled;
+  } catch {
+    /* ignore */
+  }
+}
+
+export function setTapFeedbackSettings(opts: { soundEnabled?: boolean; hapticEnabled?: boolean }): void {
+  if (typeof opts.soundEnabled === 'boolean') soundEnabled = opts.soundEnabled;
+  if (typeof opts.hapticEnabled === 'boolean') hapticEnabled = opts.hapticEnabled;
+  try {
+    localStorage.setItem(FEEDBACK_CACHE_KEY, JSON.stringify({ soundEnabled, hapticEnabled }));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function getTapFeedbackSettings(): { soundEnabled: boolean; hapticEnabled: boolean } {
+  return { soundEnabled, hapticEnabled };
+}
+
+export function isHapticEnabled(): boolean {
+  return hapticEnabled;
+}
+
+export function vibrateIfEnabled(pattern: number | number[] = 15): void {
+  if (!hapticEnabled) return;
+  try {
+    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      navigator.vibrate(pattern);
+    }
+  } catch {
+    /* 不支持的环境静默忽略 */
+  }
+}
 
 function playTapClick(): void {
+  if (!soundEnabled) return;
   try {
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
@@ -34,19 +80,14 @@ export function triggerTapFeedback(): void {
   const now = Date.now();
   if (now - lastFeedbackAt < 35) return;
   lastFeedbackAt = now;
-  try {
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-      navigator.vibrate(12);
-    }
-  } catch {
-    /* 不支持的环境静默忽略 */
-  }
+  vibrateIfEnabled(12);
   playTapClick();
 }
 
 export function initTapFeedback(): void {
   if (initialized || typeof document === 'undefined') return;
   initialized = true;
+  loadCachedFeedbackSettings();
 
   document.addEventListener(
     'pointerdown',

@@ -1,9 +1,16 @@
-// 目标表单组件 —— 创建/编辑共用
+// 目标表单组件 —— 创建/编辑共用（底层使用稳定英文 GoalCategory 键，UI 按当前语言本地化展示）
 
 import { useState, useEffect, useRef } from 'react';
 import EmojiPicker, { BUILD_EMOJIS, QUIT_EMOJIS } from './EmojiPicker';
 import DatePicker from './DatePicker';
-import { CATEGORY_COLORS } from '../utils/goals';
+import { useI18n } from '../i18n';
+import {
+  BUILD_CATEGORY_KEYS,
+  getCategoryColor,
+  getGoalCategoryLabel,
+  normalizeGoalCategory,
+  QUIT_CATEGORY_KEYS,
+} from '../utils/goals';
 import { fileToIconDataUrl } from '../utils/imageIcon';
 import { showToast } from '../utils/toast';
 import {
@@ -12,7 +19,7 @@ import {
   openExactAlarmSettings,
   requestNotificationPermission,
 } from '../utils/notifications';
-import type { Goal, GoalCategory, GoalMode } from '../types';
+import type { CanonicalGoalCategory, Goal, GoalCategory, GoalMode } from '../types';
 
 export interface GoalFormData {
   name: string;
@@ -25,16 +32,6 @@ export interface GoalFormData {
   mode: GoalMode;
   remindEnabled?: boolean;
 }
-
-// 与小程序一致：分类跟着目标类型走
-const BUILD_CATEGORIES: GoalCategory[] = ['学习', '健康', '财务', '生活', '其他'];
-const QUIT_CATEGORIES: GoalCategory[] = ['烟酒', '饮食', '熬夜', '手机', '消费', '其他'];
-
-const MODE_OPTIONS: { key: GoalMode; title: string; sub: string; emoji: string }[] = [
-  { key: 'build', title: '养成好习惯', sub: '完成 N 次 / 本 / 小时', emoji: '🌱' },
-  { key: 'quit-quota', title: '限额戒除', sub: '一段时间内最多 N 次，可设 0 次', emoji: '🎯' },
-  { key: 'quit-streak', title: '连续戒除（已下线）', sub: '连续 N 天不碰', emoji: '🔥' },
-];
 
 function addMonthsLocal(dateStr: string, n: number): string {
   const d = new Date(`${dateStr}T00:00:00`);
@@ -57,12 +54,14 @@ interface Props {
 }
 
 export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
+  const { t, lang, isEn } = useI18n();
   const [name, setName] = useState('');
   const [emoji, setEmoji] = useState('📖');
   const [iconImage, setIconImage] = useState('');
-  const [category, setCategory] = useState<GoalCategory>('学习');
+  const [category, setCategory] = useState<CanonicalGoalCategory>('study');
   const [mode, setMode] = useState<GoalMode>('build');
   const [targetValue, setTargetValue] = useState(10);
+  const [targetDraft, setTargetDraft] = useState('10');
   const [unit, setUnit] = useState('');
   const [useEndDate, setUseEndDate] = useState(false);
   const [endDate, setEndDate] = useState('');
@@ -76,9 +75,10 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
     if (initial) {
       setName(initial.name);
       setEmoji(initial.emoji);
-      setCategory(initial.category);
+      setCategory(normalizeGoalCategory(initial.category));
       setMode(initial.mode ?? 'build');
       setTargetValue(initial.targetValue);
+      setTargetDraft(String(initial.targetValue));
       setUnit(initial.unit);
       setIconImage(initial.iconImage || '');
       setUseEndDate(!!initial.endDate);
@@ -88,9 +88,10 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
       setName('');
       setEmoji('📚');
       setIconImage('');
-      setCategory('学习');
+      setCategory('study');
       setMode('build');
       setTargetValue(10);
+      setTargetDraft('10');
       setUnit('');
       setUseEndDate(false);
       setEndDate('');
@@ -103,27 +104,58 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
   const isQuota = mode === 'quit-quota';
   const isStreak = mode === 'quit-streak';
   const isQuit = isQuota || isStreak;
+  const minTarget = isQuota ? 0 : 1;
   const modeLocked = !!initial;
-  const categories = isQuit ? QUIT_CATEGORIES : BUILD_CATEGORIES;
-  const modeOptions = MODE_OPTIONS.filter((m) => m.key !== 'quit-streak' || initial?.mode === 'quit-streak');
+  const categories = isQuit ? QUIT_CATEGORY_KEYS : BUILD_CATEGORY_KEYS;
+
+  const allModeOptions: { key: GoalMode; title: string; sub: string; emoji: string }[] = [
+    { key: 'build', title: t('goalForm.modeBuildTitle'), sub: t('goalForm.modeBuildSub'), emoji: '🌱' },
+    { key: 'quit-quota', title: t('goalForm.modeQuotaTitle'), sub: t('goalForm.modeQuotaSub'), emoji: '🎯' },
+    { key: 'quit-streak', title: t('goalForm.modeStreakTitle'), sub: t('goalForm.modeStreakSub'), emoji: '🔥' },
+  ];
+  const modeOptions = allModeOptions.filter((m) => m.key !== 'quit-streak' || initial?.mode === 'quit-streak');
+
+  const parseTarget = () => {
+    if (targetDraft.trim() === '') return Math.max(minTarget, targetValue);
+    const raw = Number(targetDraft);
+    return Number.isFinite(raw)
+      ? Math.max(minTarget, Math.min(9999, Math.round(raw)))
+      : Math.max(minTarget, targetValue);
+  };
+
+  const commitTarget = () => {
+    const n = parseTarget();
+    setTargetValue(n);
+    setTargetDraft(String(n));
+  };
+
+  const stepTarget = (delta: number) => {
+    const n = Math.max(minTarget, Math.min(9999, parseTarget() + delta));
+    setTargetValue(n);
+    setTargetDraft(String(n));
+  };
 
   const pickMode = (m: GoalMode) => {
     if (modeLocked || m === mode) return;
     setMode(m);
     if (m === 'quit-streak') {
-      setUnit('天');
-      setTargetValue((v) => Math.max(1, v));
-      if (!QUIT_CATEGORIES.includes(category)) setCategory('其他');
+      setUnit(t('common.days'));
+      const nextVal = Math.max(1, parseTarget());
+      setTargetValue(nextVal);
+      setTargetDraft(String(nextVal));
+      if (!QUIT_CATEGORY_KEYS.includes(category)) setCategory('other');
       if (!QUIT_EMOJIS.includes(emoji)) setEmoji(QUIT_EMOJIS[0]);
     } else if (m === 'quit-quota') {
-      setUnit('次');
+      setUnit(t('common.times'));
       setUseEndDate(true);
       setEndDate((d) => d || addMonthsLocal(todayLocal(), 3));
-      if (!QUIT_CATEGORIES.includes(category)) setCategory('其他');
+      if (!QUIT_CATEGORY_KEYS.includes(category)) setCategory('other');
       if (!QUIT_EMOJIS.includes(emoji)) setEmoji(QUIT_EMOJIS[0]);
     } else {
-      setTargetValue((v) => Math.max(1, v));
-      if (!BUILD_CATEGORIES.includes(category)) setCategory('其他');
+      const nextVal = Math.max(1, parseTarget());
+      setTargetValue(nextVal);
+      setTargetDraft(String(nextVal));
+      if (!BUILD_CATEGORY_KEYS.includes(category)) setCategory('other');
       if (!BUILD_EMOJIS.includes(emoji)) setEmoji(BUILD_EMOJIS[0]);
     }
   };
@@ -132,16 +164,19 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
     e.preventDefault();
     if (!name.trim()) return;
     if (isQuota && !endDate) {
-      showToast('限额目标需要结束日期');
+      showToast(t('goalForm.toastNeedEndDate'));
       return;
     }
+    const finalTarget = parseTarget();
+    setTargetValue(finalTarget);
+    setTargetDraft(String(finalTarget));
     onSubmit({
       name: name.trim(),
       emoji,
       iconImage: iconImage || undefined,
       category,
-      targetValue: Math.max(isQuota ? 0 : 1, targetValue),
-      unit: isStreak ? '天' : isQuota ? '次' : unit.trim(),
+      targetValue: finalTarget,
+      unit: isStreak ? t('common.days') : isQuota ? t('common.times') : unit.trim(),
       endDate: (isQuota || useEndDate) && endDate ? endDate : undefined,
       mode,
       remindEnabled: !!(isQuota || useEndDate) && endDate ? remindEnabled : false,
@@ -156,7 +191,7 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
     try {
       setIconImage(await fileToIconDataUrl(file));
     } catch (err: any) {
-      showToast(err?.message || '图片处理失败');
+      showToast(err?.message || t('habitForm.toastIconFailed'));
     } finally {
       setIconBusy(false);
     }
@@ -168,16 +203,18 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
         className="ht-sheet"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="text-xl font-bold text-[var(--text)] mb-6">{initial ? '编辑目标' : '新建目标'}</h2>
+        <h2 className="text-xl font-bold text-[var(--text)] mb-6">
+          {initial ? t('goalForm.editTitle') : t('goalForm.newTitle')}
+        </h2>
         <form onSubmit={handleSubmit} className="space-y-5">
           {/* 名称 */}
           <div>
-            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">名称</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">{t('goalForm.nameLabel')}</label>
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="例如：读完10本书"
-              maxLength={16}
+              placeholder={t('goalForm.namePlaceholder')}
+              maxLength={32}
               className="w-full ht-input"
               autoFocus
             />
@@ -186,7 +223,8 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
           {/* 目标类型：创建后锁定，避免同一批 events 含义漂移 */}
           <div>
             <label className="block text-sm font-medium text-[var(--text-2)] mb-2">
-              目标类型 {modeLocked && <span className="text-[11px] font-normal text-[var(--muted)]">（创建后不可改）</span>}
+              {t('goalForm.modeLabel')}{' '}
+              {modeLocked && <span className="text-[11px] font-normal text-[var(--muted)]">{t('goalForm.modeLocked')}</span>}
             </label>
             <div className="space-y-2">
               {modeOptions.map((m) => (
@@ -221,7 +259,7 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
 
           {/* 自选图标 */}
           <div>
-            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">自选图标</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">{t('goalForm.customIconLabel')}</label>
             <div className="flex gap-3">
               <input
                 ref={fileRef}
@@ -237,7 +275,7 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
                 className="flex items-center gap-2 px-4 py-2 rounded-xl border border-[var(--border-2)] bg-[var(--surface)] hover:bg-[var(--surface-2)] text-sm"
               >
                 <span>📷</span>
-                <span>{iconBusy ? '处理中…' : '选图片'}</span>
+                <span>{iconBusy ? t('common.processing') : t('goalForm.chooseImage')}</span>
               </button>
               {iconImage && (
                 <button
@@ -246,31 +284,32 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
                   className="flex items-center gap-2 px-4 py-2 rounded-xl border border-[var(--border-2)] bg-[var(--surface)] hover:bg-[var(--surface-2)] text-sm"
                 >
                   <img src={iconImage} className="w-5 h-5 rounded object-cover border border-[var(--border-2)]" alt="" />
-                  <span>✕ 清除</span>
+                  <span>{t('goalForm.clearIcon')}</span>
                 </button>
               )}
             </div>
           </div>
 
-          {/* 分类：单行展示，每个分类带清晰框线 */}
+          {/* 分类 */}
           <div>
-            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">分类</label>
-            <div className={`grid gap-1.5 ${categories.length === 6 ? 'grid-cols-6' : 'grid-cols-5'}`}>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">{t('goalForm.categoryLabel')}</label>
+            <div className={`grid gap-1.5 ${isEn ? 'grid-cols-3' : categories.length === 6 ? 'grid-cols-6' : 'grid-cols-5'}`}>
               {categories.map((c) => {
                 const active = category === c;
+                const catColor = getCategoryColor(c);
                 return (
                   <button
                     key={c}
                     type="button"
                     onClick={() => setCategory(c)}
-                    className={`text-center py-2 px-1 rounded-xl text-xs font-medium whitespace-nowrap border transition-all ${
+                    className={`text-center py-2 px-1 rounded-xl text-xs font-medium whitespace-nowrap border transition-all truncate ${
                       active
                         ? 'text-white shadow-sm'
                         : 'border-[var(--border-2)] bg-[var(--surface)] text-[var(--text-2)] hover:bg-[var(--surface-2)]'
                     }`}
-                    style={active ? { background: CATEGORY_COLORS[c], borderColor: CATEGORY_COLORS[c] } : undefined}
+                    style={active ? { background: catColor, borderColor: catColor } : undefined}
                   >
-                    {c}
+                    {getGoalCategoryLabel(c, lang)}
                   </button>
                 );
               })}
@@ -280,46 +319,49 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
           {/* 目标值 */}
           <div>
             <label className="block text-sm font-medium text-[var(--text-2)] mb-2">
-              {isQuota ? '周期内最多几次' : isStreak ? '连续多少天' : '目标值'}
+              {isQuota ? t('goalForm.targetQuotaLabel') : isStreak ? t('goalForm.targetStreakLabel') : t('goalForm.targetBuildLabel')}
             </label>
             <div className="flex items-center gap-3">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setTargetValue(Math.max(isQuota ? 0 : 1, targetValue - 1))}
+                  onClick={() => stepTarget(-1)}
                   className="w-8 h-8 rounded-lg bg-[var(--surface)] hover:bg-[var(--surface-2)]"
                 >
                   -
                 </button>
                 <input
-                  type="number"
-                  value={targetValue}
-                  onChange={(e) => setTargetValue(Math.max(isQuota ? 0 : 1, Math.min(9999, Number(e.target.value) || 0)))}
+                  type="text"
+                  inputMode="numeric"
+                  value={targetDraft}
+                  onChange={(e) => setTargetDraft(e.target.value.replace(/[^\d]/g, '').slice(0, 4))}
+                  onBlur={commitTarget}
                   className="ht-input !w-20 !text-center !py-1.5"
-                  min={isQuota ? 0 : 1}
                 />
                 <button
                   type="button"
-                  onClick={() => setTargetValue(targetValue + 1)}
+                  onClick={() => stepTarget(1)}
                   className="w-8 h-8 rounded-lg bg-[var(--surface)] hover:bg-[var(--surface-2)]"
                 >
                   +
                 </button>
-                <span className="text-xs text-[var(--muted)]">{isStreak ? '天' : isQuota ? '次' : unit.trim()}</span>
+                <span className="text-xs text-[var(--muted)]">
+                  {isStreak ? t('common.days') : isQuota ? t('common.times') : unit.trim()}
+                </span>
               </div>
             </div>
-            {isQuota && <p className="text-[11px] text-[var(--muted)] mt-1.5">设为 0 表示一次都不允许；到期后按已用次数结算。</p>}
+            {isQuota && <p className="text-[11px] text-[var(--muted)] mt-1.5">{t('goalForm.quotaZeroHint')}</p>}
           </div>
 
           {/* 单位：戒除型的单位由模式决定 */}
           {!isQuit && (
             <div>
-              <label className="block text-sm font-medium text-[var(--text-2)] mb-2">单位</label>
+              <label className="block text-sm font-medium text-[var(--text-2)] mb-2">{t('goalForm.unitLabel')}</label>
               <input
                 value={unit}
                 onChange={(e) => setUnit(e.target.value)}
-                placeholder="本 / 元 / 小时 / 天"
-                maxLength={4}
+                placeholder={t('goalForm.unitPlaceholder')}
+                maxLength={10}
                 className="w-full ht-input"
               />
             </div>
@@ -330,10 +372,10 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
             <div className="flex items-center gap-3">
               <div className="flex-1">
                 <span className="text-sm font-medium text-[var(--text)]">
-                  {isQuota ? '周期结束日期（必填）' : '设置截止日期'}
+                  {isQuota ? t('goalForm.endDateQuotaTitle') : t('goalForm.endDateBuildTitle')}
                 </span>
                 <p className="text-xs text-[var(--muted)] mt-0.5">
-                  {useEndDate && endDate ? endDate : isQuota ? '限额目标必须有终点' : '可选'}
+                  {useEndDate && endDate ? endDate : isQuota ? t('goalForm.endDateQuotaSub') : t('common.optional')}
                 </p>
               </div>
               <button
@@ -364,12 +406,12 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
                   onClick={() => setShowEndPicker(true)}
                   className="w-full ht-input flex items-center justify-between text-left"
                 >
-                  <span>{endDate || '选择截止日期'}</span>
+                  <span>{endDate || t('goalForm.chooseEndDate')}</span>
                   <span style={{ color: 'var(--muted)' }}>📅</span>
                 </button>
                 <DatePicker
                   open={showEndPicker}
-                  title="截止日期"
+                  title={t('goalForm.endDatePickerTitle')}
                   value={endDate}
                   min={todayLocal()}
                   onClose={() => setShowEndPicker(false)}
@@ -382,12 +424,12 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
             )}
           </div>
 
-          {/* 提醒：创建/编辑时直接选，不用建完再进详情页开 */}
+          {/* 提醒 */}
           {(useEndDate || isQuota) && endDate && (
             <div className="bg-[var(--surface)] rounded-xl p-4 flex items-center gap-3">
               <div className="flex-1">
-                <span className="text-sm font-medium text-[var(--text)]">⏰ 截止前一天提醒</span>
-                <p className="text-xs text-[var(--muted)] mt-0.5">前一天 20:00 系统通知</p>
+                <span className="text-sm font-medium text-[var(--text)]">{t('goalForm.remindTitle')}</span>
+                <p className="text-xs text-[var(--muted)] mt-0.5">{t('goalForm.remindDesc')}</p>
               </div>
               <button
                 type="button"
@@ -396,11 +438,11 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
                   if (next && isNativeApp()) {
                     const ok = await requestNotificationPermission();
                     if (!ok) {
-                      showToast('通知权限没开，到点不会响；请到系统设置里允许通知');
+                      showToast(t('habitForm.toastNotifyDenied'));
                       return;
                     }
                     if (!(await getExactAlarmSetting())) {
-                      showToast('还要允许「闹钟和提醒」，通知才能准点');
+                      showToast(t('habitForm.toastExactAlarm'));
                       openExactAlarmSettings();
                     }
                   }
@@ -426,13 +468,13 @@ export default function GoalForm({ open, initial, onClose, onSubmit }: Props) {
               onClick={onClose}
               className="flex-1 px-4 py-2.5 rounded-xl bg-[var(--surface)] hover:bg-[var(--surface-2)] transition-colors"
             >
-              取消
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
               className="flex-1 px-4 py-2.5 rounded-xl bg-indigo-500 text-white font-medium hover:bg-indigo-600 transition-colors"
             >
-              {initial ? '保存' : '创建'}
+              {initial ? t('common.save') : t('common.create')}
             </button>
           </div>
         </form>

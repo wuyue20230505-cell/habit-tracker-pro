@@ -1,20 +1,33 @@
-import type { Checkin } from '../types';
+import type { Checkin, Habit } from '../types';
 import { today } from './date';
-import { isStatutoryHoliday, isWeekendRest } from './holidays';
+import { isHabitScheduledOnDate } from './habitSchedule';
+import { isStatutoryHoliday, isWeekend, isWeekendRest } from './holidays';
 
 /** 跳过日判断：返回 true 表示该日不要求打卡、不中断连续 */
 export type SkipDayPredicate = (dateStr: string) => boolean;
 
 /**
- * 由习惯的跳过设置构造"跳过日"判断函数（仅每天频率在表单中展示这两个开关）
+ * 由习惯的跳过/排期设置构造"跳过日"判断函数：
+ * - 指定星期几（frequency.type === 'weekdays'）：非计划星期几视为跳过日（不中断连击）
+ * - 每天频率：开启节假日/周末跳过时，对应日期视为跳过日
  */
 export function buildSkipPredicate(
-  habit?: { excludeHolidays?: boolean; excludeWeekends?: boolean } | null
+  habit?: Pick<Habit, 'excludeHolidays' | 'excludeWeekends'> & Partial<Pick<Habit, 'frequency' | 'targetWeekdays'>> | null
 ): SkipDayPredicate | undefined {
-  if (!habit || (!habit.excludeHolidays && !habit.excludeWeekends)) return undefined;
+  if (!habit) return undefined;
+  if (habit.frequency?.type === 'weekdays') {
+    const h = {
+      frequency: habit.frequency,
+      targetWeekdays: habit.targetWeekdays,
+      excludeHolidays: habit.excludeHolidays,
+      excludeWeekends: habit.excludeWeekends,
+    };
+    return (d: string) => !isHabitScheduledOnDate(h, d);
+  }
+  if (!habit.excludeHolidays && !habit.excludeWeekends) return undefined;
   return (d: string) =>
     (!!habit.excludeHolidays && isStatutoryHoliday(d)) ||
-    (!!habit.excludeWeekends && isWeekendRest(d));
+    (!!habit.excludeWeekends && (habit.excludeHolidays ? isWeekendRest(d) : isWeekend(d)));
 }
 
 /** UTC 格式 YYYY-MM-DD（与打卡日期字符串一致） */
@@ -31,10 +44,20 @@ export function calcStreak(
 ): number {
   const goal = Math.max(1, dailyGoal);
   const counts = new Map<string, number>();
-  checkins
-    .filter((c) => c.habitId === habitId)
-    .forEach((c) => counts.set(c.date, (counts.get(c.date) || 0) + 1));
+  const leaveDates = new Set<string>();
+  for (const c of checkins) {
+    if (c.habitId !== habitId) continue;
+    if (c.skipped) {
+      leaveDates.add(c.date);
+    } else {
+      counts.set(c.date, (counts.get(c.date) || 0) + 1);
+    }
+  }
+  if (counts.size === 0) return 0;
+
   const isMet = (ds: string) => (counts.get(ds) || 0) >= goal;
+  const isProtected = (ds: string) =>
+    leaveDates.has(ds) || (!!isSkippedDay && isSkippedDay(ds));
 
   let streak = 0;
   const d = new Date(fromDate + 'T00:00:00Z'); // 与打卡日期的 UTC 表示对齐（避免东八区差一天）
@@ -53,8 +76,8 @@ export function calcStreak(
       d.setUTCDate(d.getUTCDate() - 1);
       continue;
     }
-    // 跳过日（法定节假日/周末）不打卡也不中断连续
-    if (isSkippedDay && isSkippedDay(ds)) {
+    // 跳过日（法定节假日/周末/非计划周几/请假护连击）不打卡也不中断连续，且不虚增连击数
+    if (isProtected(ds)) {
       d.setUTCDate(d.getUTCDate() - 1);
       continue;
     }
@@ -72,15 +95,25 @@ export function calcLongestStreak(
 ): number {
   const goal = Math.max(1, dailyGoal);
   const counts = new Map<string, number>();
-  checkins
-    .filter((c) => c.habitId === habitId)
-    .forEach((c) => counts.set(c.date, (counts.get(c.date) || 0) + 1));
+  const leaveDates = new Set<string>();
+  for (const c of checkins) {
+    if (c.habitId !== habitId) continue;
+    if (c.skipped) {
+      leaveDates.add(c.date);
+    } else {
+      counts.set(c.date, (counts.get(c.date) || 0) + 1);
+    }
+  }
   const dates = [...counts.entries()]
     .filter(([, n]) => n >= goal)
     .map(([d]) => d)
     .sort();
 
   if (dates.length === 0) return 0;
+
+  const isProtected = (ds: string) =>
+    leaveDates.has(ds) || (!!isSkippedDay && isSkippedDay(ds));
+  const hasSkipMechanism = !!isSkippedDay || leaveDates.size > 0;
 
   let longest = 1;
   let current = 1;
@@ -92,13 +125,13 @@ export function calcLongestStreak(
 
     if (diff === 1) {
       current++;
-    } else if (isSkippedDay && diff > 1) {
-      // 中间全是跳过日 → 视为连续不断
+    } else if (hasSkipMechanism && diff > 1) {
+      // 中间全是跳过日或请假日 → 视为连续不断
       let allSkipped = true;
       const d = new Date(prev);
       for (let k = 1; k < diff; k++) {
         d.setUTCDate(d.getUTCDate() + 1);
-        if (!isSkippedDay(fmtUTC(d))) {
+        if (!isProtected(fmtUTC(d))) {
           allSkipped = false;
           break;
         }
@@ -118,7 +151,7 @@ export function calcLongestStreak(
 }
 
 export function countCheckins(checkins: Checkin[], habitId?: string, since?: string): number {
-  let filtered = checkins;
+  let filtered = checkins.filter((c) => !c.skipped);
   if (habitId) filtered = filtered.filter((c) => c.habitId === habitId);
   if (since) filtered = filtered.filter((c) => c.date >= since);
   return filtered.length;

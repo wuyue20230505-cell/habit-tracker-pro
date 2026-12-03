@@ -1,31 +1,57 @@
 // 目标列表页：标签切换 + 目标卡片 + 新建表单
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
+import { App as CapacitorApp } from '@capacitor/app';
 import { useApp } from '../context/AppContext';
+import { useI18n } from '../i18n';
 import GoalForm from '../components/GoalForm';
 import { showToast } from '../utils/toast';
 import { today } from '../utils/date';
 import {
-  CATEGORY_COLORS,
+  getCategoryColor,
+  getGoalCategoryLabel,
   goalProgress,
   formatGoalRange,
   isOverdue,
   goalMode,
   goalModeLabel,
   goalCurrentValue,
+  goalUnit,
   goalMet,
   quotaUsed,
   quotaRemaining,
+  quotaOver,
 } from '../utils/goals';
 import type { GoalFormData } from '../components/GoalForm';
 import type { GoalStatus } from '../types';
 
 export default function GoalsPage() {
-  const { state, addGoal } = useApp();
+  const { state, addGoal, refreshGoals } = useApp();
+  const { t, lang, isEn } = useI18n();
   const navigate = useNavigate();
   const [tab, setTab] = useState<GoalStatus>('active');
   const [showForm, setShowForm] = useState(false);
+
+  // 进入目标页或切回前台跨天时，自动结算到期/达标目标
+  useEffect(() => {
+    refreshGoals();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') refreshGoals();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    let capHandle: { remove: () => void } | undefined;
+    if (Capacitor.isNativePlatform()) {
+      CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+        if (isActive) refreshGoals();
+      }).then((h) => { capHandle = h; }).catch(() => {});
+    }
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      capHandle?.remove();
+    };
+  }, [refreshGoals]);
 
   const goals = state.goals.filter((g) => g.status === tab);
 
@@ -36,13 +62,13 @@ export default function GoalsPage() {
   const handleCreate = (data: GoalFormData) => {
     addGoal({ ...data, startDate: today() });
     setShowForm(false);
-    showToast('已创建');
+    showToast(t('common.created'));
   };
 
   const tabs: { key: GoalStatus; label: string; count: number }[] = [
-    { key: 'active', label: '进行中', count: activeCount },
-    { key: 'completed', label: '已结束', count: completedCount },
-    { key: 'abandoned', label: '已放弃', count: abandonedCount },
+    { key: 'active', label: t('goals.tabActive'), count: activeCount },
+    { key: 'completed', label: t('goals.tabCompleted'), count: completedCount },
+    { key: 'abandoned', label: t('goals.tabAbandoned'), count: abandonedCount },
   ];
 
   return (
@@ -50,20 +76,20 @@ export default function GoalsPage() {
       <div className="ht-wrap">
         {/* 头部 */}
         <div className="flex items-center gap-3 mb-4">
-          <h1 className="ht-title">我的目标</h1>
-          <p className="ht-sub flex-1">{activeCount} 个进行中</p>
-          <button onClick={() => setShowForm(true)} className="ht-btn-primary">+ 新建</button>
+          <h1 className="ht-title">{t('goals.title')}</h1>
+          <p className="ht-sub flex-1">{t('goals.activeCount', { count: activeCount })}</p>
+          <button onClick={() => setShowForm(true)} className="ht-btn-primary">{t('common.new')}</button>
         </div>
 
         {/* 状态标签 */}
         <div className="flex gap-2 mb-4">
-          {tabs.map((t) => (
+          {tabs.map((item) => (
             <button
-              key={t.key}
-              onClick={() => setTab(t.key)}
-              className={`ht-tab ${tab === t.key ? 'ht-tab-active' : ''}`}
+              key={item.key}
+              onClick={() => setTab(item.key)}
+              className={`ht-tab ${tab === item.key ? 'ht-tab-active' : ''}`}
             >
-              {t.label} {t.count}
+              {item.label} {item.count}
             </button>
           ))}
         </div>
@@ -73,23 +99,39 @@ export default function GoalsPage() {
           <div className="flex flex-col items-center gap-3 mt-24">
             <span className="text-5xl opacity-60">🎯</span>
             <span className="text-sm" style={{ color: 'var(--text-2)' }}>
-              {tab === 'active' ? '还没有进行中的目标' : tab === 'completed' ? '还没有结束的目标' : '还没有放弃的目标'}
+              {tab === 'active'
+                ? t('goals.emptyActive')
+                : tab === 'completed'
+                  ? t('goals.emptyCompleted')
+                  : t('goals.emptyAbandoned')}
             </span>
           </div>
         ) : (
           <div className="flex flex-col gap-2.5">
             {goals.map((g) => {
               const mode = goalMode(g);
-              const exceeded = g.status === 'completed' && !goalMet(g);
+              const catColor = getCategoryColor(g.category);
+              const overNow = mode === 'quit-quota' && quotaOver(g) > 0;
+              const exceeded = (g.status === 'completed' && !goalMet(g)) || overNow;
               const pct = g.status === 'completed' && goalMet(g) ? 100 : goalProgress(g);
               const overdue = isOverdue(g);
+              const unit = goalUnit(g, lang);
+              const unitSuffix = unit ? (isEn ? ` ${unit}` : unit) : '';
               const line = mode === 'quit-streak'
-                ? `连续 ${goalCurrentValue(g)} 天 · 目标 ${g.targetValue} 天`
+                ? t('goals.lineStreak', { current: goalCurrentValue(g), target: g.targetValue })
                 : mode === 'quit-quota'
                   ? (g.status === 'completed'
-                      ? `周期结束 · 用 ${quotaUsed(g)}/${g.targetValue} 次`
-                      : `已用 ${quotaUsed(g)}/${g.targetValue} 次 · 剩 ${quotaRemaining(g)} 次`)
-                  : `${g.currentValue}/${g.targetValue}${g.unit} · ${pct}%`;
+                      ? t('goals.lineQuotaEnded', { used: quotaUsed(g), target: g.targetValue })
+                      : overNow
+                        ? t('goals.lineQuotaOver', { over: quotaOver(g), used: quotaUsed(g), target: g.targetValue })
+                        : g.targetValue === 0
+                          ? t('goals.lineQuotaZero')
+                          : t('goals.lineQuotaActive', {
+                              used: quotaUsed(g),
+                              target: g.targetValue,
+                              remaining: quotaRemaining(g),
+                            }))
+                  : `${g.currentValue}/${g.targetValue}${unitSuffix} · ${pct}%`;
               return (
                 <button
                   key={g.id}
@@ -106,7 +148,7 @@ export default function GoalsPage() {
                   {/* 图标 */}
                   <div
                     className="w-11 h-11 rounded-xl flex items-center justify-center text-xl shrink-0 overflow-hidden"
-                    style={{ background: CATEGORY_COLORS[g.category] + '22' }}
+                    style={{ background: catColor + '22' }}
                   >
                     {g.iconImage ? (
                       <img src={g.iconImage} className="w-full h-full object-cover" alt="" />
@@ -127,14 +169,14 @@ export default function GoalsPage() {
                             background: mode === 'quit-quota' ? 'rgba(99,102,241,.12)' : 'rgba(249,115,22,.12)',
                           }}
                         >
-                          {goalModeLabel(g)}
+                          {goalModeLabel(g, lang)}
                         </span>
                       )}
                       <span
                         className="text-[10px] px-1.5 py-0.5 rounded-full text-white shrink-0"
-                        style={{ background: CATEGORY_COLORS[g.category] }}
+                        style={{ background: catColor }}
                       >
-                        {g.category}
+                        {getGoalCategoryLabel(g.category, lang)}
                       </span>
                     </div>
 
@@ -142,16 +184,24 @@ export default function GoalsPage() {
                     <div className="h-1.5 rounded-full overflow-hidden mb-1.5" style={{ background: 'var(--border)' }}>
                       <div
                         className="h-full rounded-full transition-all"
-                        style={{ width: `${pct}%`, background: exceeded ? '#ef4444' : CATEGORY_COLORS[g.category] }}
+                        style={{ width: `${pct}%`, background: exceeded ? '#ef4444' : catColor }}
                       />
                     </div>
 
                     <div className="flex items-center gap-2 text-[11px]">
                       <span className="font-semibold" style={{ color: '#6366f1' }}>{line}</span>
                       <div className="flex items-center gap-1 flex-1 justify-end min-w-0">
-                        {exceeded && <span className="text-red-500 px-1 py-0.5 rounded" style={{ background: 'rgba(239,68,68,.1)' }}>未达标</span>}
-                        {overdue && !exceeded && <span className="text-red-500 px-1 py-0.5 rounded" style={{ background: 'rgba(239,68,68,.1)' }}>已到期</span>}
-                        <span className="truncate" style={{ color: 'var(--muted)' }}>{formatGoalRange(g)}</span>
+                        {exceeded && (
+                          <span className="text-red-500 px-1 py-0.5 rounded" style={{ background: 'rgba(239,68,68,.1)' }}>
+                            {t('goals.badgeExceeded')}
+                          </span>
+                        )}
+                        {overdue && !exceeded && (
+                          <span className="text-red-500 px-1 py-0.5 rounded" style={{ background: 'rgba(239,68,68,.1)' }}>
+                            {t('goals.badgeOverdue')}
+                          </span>
+                        )}
+                        <span className="truncate" style={{ color: 'var(--muted)' }}>{formatGoalRange(g, lang)}</span>
                       </div>
                     </div>
                   </div>

@@ -1,14 +1,35 @@
+import groovy.json.JsonSlurper
+
 def keystorePropertiesFile = rootProject.file("keystore.properties")
 def keystoreProperties = new Properties()
 if (keystorePropertiesFile.exists()) { keystoreProperties.load(new FileInputStream(keystorePropertiesFile)) }
 
 apply plugin: 'com.android.application'
 
+def syncedCapFile = file("src/main/assets/capacitor.config.json")
+def syncedCapConfig = syncedCapFile.exists() ? new JsonSlurper().parse(syncedCapFile) : null
+def syncedIsEn = syncedCapConfig?.appId?.toString()?.trim() == "com.paperhabit.app"
+def rawEditionProp = project.findProperty("edition") ?: System.getenv("VITE_EDITION")
+def isEnEdition = rawEditionProp != null
+    ? rawEditionProp.toString().trim().toLowerCase() == "en"
+    : syncedIsEn
+def resolvedAppId = isEnEdition ? "com.paperhabit.app" : "com.habitracker.app"
+def syncedAppName = (syncedCapConfig?.appName && syncedIsEn == isEnEdition)
+    ? syncedCapConfig.appName.toString().trim()
+    : null
+def resolvedAppLabel = (
+    project.findProperty("appName")
+    ?: System.getenv("VITE_APP_NAME")
+    ?: syncedAppName
+    ?: (isEnEdition ? "PaperHabit" : "打卡番茄钟")
+).toString().trim()
+
 android {
     namespace = "com.habitracker.app"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.habitracker.app"
+        applicationId resolvedAppId
+        manifestPlaceholders = [appLabel: resolvedAppLabel]
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 3

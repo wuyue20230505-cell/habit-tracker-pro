@@ -1,8 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
+import { APP_EDITION } from '../config/app';
+import { useI18n } from '../i18n';
 import {
   startSoundscape, stopSoundscape,
   saveTrack, loadTrack, playTrack,
   getPlayingState, getSoundscapeType,
+  getPickerTracksForEdition,
   type SoundscapeType,
 } from '../utils/audio';
 import { showToast } from '../utils/toast';
@@ -12,29 +15,6 @@ type Track = MusicItem & { kind: 'fixed' | 'local'; slotId?: string };
 
 // 本地音乐最多 6 首（旧的 6/7 号槽仍会显示，避免已有上传被藏掉）
 const MAX_LOCAL = 6;
-
-// 重名统一编号：雨声 1/2/3、海浪 1/2；不再标“小程序/内置”
-const WEAPP_MUSIC: MusicItem[] = [
-  { type: 'weapp-bird',     icon: '🐦', label: '鸟叫' },
-  { type: 'weapp-rain',     icon: '🌧️', label: '雨声1' },
-  { type: 'weapp-ocean',    icon: '🌊', label: '海浪1' },
-  { type: 'weapp-fire',     icon: '🔥', label: '柴火' },
-  { type: 'weapp-peaceful', icon: '🍃', label: '宁静' },
-  { type: 'weapp-symphony', icon: '🎻', label: '交响' },
-];
-
-const BUILTIN: MusicItem[] = [
-  { type: 'fire',        icon: '🌧️', label: '雨声2' },
-  { type: 'rain2',       icon: '💧', label: '雨声3' },
-  { type: 'ocean',       icon: '🌊', label: '海浪2' },
-  { type: 'canon',       icon: '🎻', label: 'Canon' },
-  { type: 'fate',        icon: '🎺', label: '命运' },
-  { type: 'fivehundred', icon: '🚂', label: '500英里', title: '500 Miles' },
-  { type: 'hometown',    icon: '🏠', label: '故乡' },
-  { type: 'pipa',        icon: '🪕', label: '琵琶语' },
-];
-
-const FIXED: MusicItem[] = [...WEAPP_MUSIC, ...BUILTIN];
 
 // 保留 8 个存储槽做兼容；UI 只允许新增到 6 首
 const UPLOAD_SLOTS: { id: string; type: SoundscapeType; label: string }[] = [
@@ -49,15 +29,24 @@ const UPLOAD_SLOTS: { id: string; type: SoundscapeType; label: string }[] = [
 ];
 
 export default function MusicPicker() {
+  const { t, isEn } = useI18n();
   const [active, setActive] = useState<SoundscapeType>(getSoundscapeType());
   const [playing, setPlaying] = useState(getPlayingState());
   const [names, setNames] = useState<Record<string, string>>({});
   const [playingSlotId, setPlayingSlotId] = useState<string>(() => {
-    const t = getSoundscapeType();
-    return t.startsWith('slot') ? t.slice(4) : '';
+    const type = getSoundscapeType();
+    return type.startsWith('slot') ? type.slice(4) : '';
   });
   const fileRef = useRef<HTMLInputElement>(null);
   const pendingId = useRef<string>('');
+
+  // 按版本构建过滤曲库（CN 保留全部现有曲目；EN 仅 7 首自然白噪音）
+  const fixedItems: MusicItem[] = getPickerTracksForEdition(APP_EDITION).map((tr) => ({
+    type: tr.type,
+    icon: tr.icon,
+    label: t(tr.labelKey),
+    title: tr.title,
+  }));
 
   // 读取已上传的本地音乐
   useEffect(() => {
@@ -88,7 +77,7 @@ export default function MusicPicker() {
       setPlaying(getPlayingState());
       setPlayingSlotId(saved);
     });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   // 外部停止（比如休息结束）时同步 UI
   useEffect(() => {
@@ -115,8 +104,8 @@ export default function MusicPicker() {
       return;
     }
     startSoundscape(type);
-    setPlaying(true);
-    setActive(type);
+    setPlaying(getPlayingState());
+    setActive(getSoundscapeType());
     setPlayingSlotId('');
     localStorage.removeItem('habit-music-active');
   };
@@ -151,12 +140,12 @@ export default function MusicPicker() {
 
   const handleAdd = () => {
     if (Object.keys(names).length >= MAX_LOCAL) {
-      showToast(`本地音乐最多 ${MAX_LOCAL} 首，长按已上传的可以换掉`);
+      showToast(t('music.toastMaxLocal', { max: MAX_LOCAL }));
       return;
     }
     const free = UPLOAD_SLOTS.find(s => !names[s.id]);
     if (!free) {
-      showToast('没有空位了，长按本地音乐可以更换');
+      showToast(t('music.toastNoSlot'));
       return;
     }
     pendingId.current = free.id;
@@ -170,11 +159,12 @@ export default function MusicPicker() {
     const id = pendingId.current;
     const slot = UPLOAD_SLOTS.find(s => s.id === id);
     if (!slot) return;
-    const name = file.name.replace(/\.[^.]+$/, '').trim() || slot.label;
+    const fallbackName = t('music.defaultLocalName', { num: Number(slot.id) + 1 });
+    const name = file.name.replace(/\.[^.]+$/, '').trim() || fallbackName;
     try {
       await saveTrack(id, name, file);
     } catch {
-      showToast('音乐没存进去，可能空间不足');
+      showToast(t('music.toastSaveFailed'));
       return;
     }
     playTrack(id, name, file);
@@ -186,8 +176,7 @@ export default function MusicPicker() {
     pendingId.current = '';
   };
 
-  // 本地曲目按存储顺序排在固定曲目后面；重名加 (2)(3)
-  const used = new Set(FIXED.map(i => i.label));
+  const used = new Set(fixedItems.map(i => i.label));
   const localTracks: Track[] = UPLOAD_SLOTS
     .filter(s => !!names[s.id])
     .map(s => {
@@ -200,12 +189,14 @@ export default function MusicPicker() {
     });
 
   const tracks: Track[] = [
-    ...FIXED.map(i => ({ ...i, kind: 'fixed' as const })),
+    ...fixedItems.map(i => ({ ...i, kind: 'fixed' as const })),
     ...localTracks,
   ];
   const localCount = localTracks.length;
-  const countLabel = localCount > MAX_LOCAL ? `本地 ${localCount}` : `本地 ${localCount}/${MAX_LOCAL}`;
-  const activeLabel = playing ? tracks.find(t => t.type === active)?.label || '' : '';
+  const countLabel = localCount > MAX_LOCAL
+    ? t('music.localCountOver', { count: localCount })
+    : t('music.localCount', { count: localCount, max: MAX_LOCAL });
+  const activeLabel = playing ? tracks.find(tr => tr.type === active)?.label || '' : '';
 
   const trackButton = (track: Track) => {
     const isActive = active === track.type && playing;
@@ -220,7 +211,7 @@ export default function MusicPicker() {
           : 'text-[var(--muted)] hover:bg-[var(--surface-2)]'
     }`;
     const title = isLocal
-      ? `${track.label}（点击播放/停止，长按/右键更换）`
+      ? t('music.localTooltip', { label: track.label })
       : track.title || track.label;
     return (
       <button key={track.type} onClick={() => isLocal ? handleLocal(track.slotId!) : toggleFixed(track.type)}
@@ -238,7 +229,7 @@ export default function MusicPicker() {
   return (
     <div className="ht-card p-2.5">
       <div className="flex items-center gap-1.5 pb-1.5">
-        <span className="shrink-0 text-[11px] font-medium text-[var(--text-2)]">🎵 背景音乐</span>
+        <span className="shrink-0 text-[11px] font-medium text-[var(--text-2)]">{t('music.title')}</span>
         {activeLabel && (
           <span className="min-w-0 truncate text-[10px] text-emerald-600">· {activeLabel}</span>
         )}
@@ -248,9 +239,9 @@ export default function MusicPicker() {
           <button
             onClick={() => replaceTrack(playingSlotId)}
             className="shrink-0 rounded-lg px-1.5 py-0.5 text-[10px] text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20"
-            title="更换当前本地音乐"
+            title={t('music.replaceTitle')}
           >
-            🔄 更换
+            {t('music.replaceBtn')}
           </button>
         )}
         {playing && (
@@ -258,21 +249,21 @@ export default function MusicPicker() {
             onClick={stopAll}
             className="shrink-0 rounded-lg px-1.5 py-0.5 text-[10px] text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20"
           >
-            ⏹ 停止
+            {t('music.stopBtn')}
           </button>
         )}
       </div>
 
-      <div className="grid grid-cols-6 gap-1">
+      <div className={`grid gap-1 ${APP_EDITION === 'en' || isEn ? 'grid-cols-4' : 'grid-cols-6'}`}>
         {tracks.map(trackButton)}
         {localCount < MAX_LOCAL && (
           <button
             onClick={handleAdd}
             className="flex w-full flex-col items-center gap-0.5 rounded-xl border border-dashed border-[var(--border-2)] px-0.5 py-1 text-[var(--muted)] transition-all hover:border-emerald-300 hover:text-emerald-600"
-            title={`添加本地音乐（最多 ${MAX_LOCAL} 首）`}
+            title={t('music.addLocalTitle', { max: MAX_LOCAL })}
           >
-            <span className="text-lg leading-none">＋</span>
-            <span className="w-full truncate text-center text-[10px] leading-tight">本地音乐</span>
+            <span className="text-lg leading-none">+</span>
+            <span className="w-full truncate text-center text-[10px] leading-tight">{t('music.addLocal')}</span>
           </button>
         )}
       </div>

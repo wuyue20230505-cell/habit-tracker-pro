@@ -1,3 +1,5 @@
+import { daysBetween, getDayOfWeek } from './date'
+
 // 中国法定节假日工具
 // 数据来源：国务院办公厅放假安排通知，与小程序版同一份数据
 // 2026-08-19 已按国办发明电〔2025〕7号逐条核对：2025/2026 假期区间与补班日全部正确
@@ -75,13 +77,8 @@ const ALL_DATA: Record<number, YearData> = {
 function buildHolidaySet(data: YearData): Set<string> {
   const set = new Set<string>()
   for (const h of data.holidays) {
-    const start = new Date(h.start + 'T00:00:00')
-    const end = new Date(h.end + 'T00:00:00')
-    const cur = new Date(start)
-    while (cur <= end) {
-      const ds = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`
+    for (const ds of daysBetween(h.start, h.end)) {
       set.add(ds)
-      cur.setDate(cur.getDate() + 1)
     }
   }
   return set
@@ -120,9 +117,8 @@ export function isMakeupDay(dateStr: string): boolean {
 
 /** 是否周六/周日 */
 export function isWeekend(dateStr: string): boolean {
-  const d = new Date(dateStr + 'T00:00:00')
-  if (isNaN(d.getTime())) return false
-  const dow = d.getDay()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false
+  const dow = getDayOfWeek(dateStr)
   return dow === 0 || dow === 6
 }
 
@@ -143,21 +139,20 @@ export function isWorkday(dateStr: string): boolean {
   return !isRestDay(dateStr)
 }
 
-/** 两日期之间（含两端）的工作日数量 */
-export function countWorkdaysBetween(start: string, end: string): number {
-  const s = new Date(start + 'T00:00:00')
-  const e = new Date(end + 'T00:00:00')
-  if (isNaN(s.getTime()) || isNaN(e.getTime())) return 0
-
-  const lo = s <= e ? new Date(s) : new Date(e)
-  const hi = s <= e ? new Date(e) : new Date(s)
+/** 两日期之间（含两端）的工作日数量；includeHolidays=false 时仅跳过周六日（不受中国法定节假日与补班日影响） */
+export function countWorkdaysBetween(
+  start: string,
+  end: string,
+  opts: { includeHolidays?: boolean } = {},
+): number {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) return 0
+  const lo = start <= end ? start : end
+  const hi = start <= end ? end : start
+  const includeHolidays = opts.includeHolidays !== false
 
   let count = 0
-  const cur = new Date(lo)
-  while (cur <= hi) {
-    const ds = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`
-    if (isWorkday(ds)) count++
-    cur.setDate(cur.getDate() + 1)
+  for (const ds of daysBetween(lo, hi)) {
+    if (includeHolidays ? isWorkday(ds) : !isWeekend(ds)) count++
   }
   return count
 }

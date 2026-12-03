@@ -1,5 +1,7 @@
 // 精简预设图标：养成好习惯与戒除目标完全区分，每个图标带清晰框线
 
+import { useI18n } from '../i18n';
+
 export type EmojiVariant = 'habit' | 'build' | 'quit';
 
 // 养成好习惯 / 养成型目标（18 个，正向行为与成长）
@@ -28,12 +30,13 @@ interface Props {
 }
 
 export default function EmojiPicker({ value, onChange, variant = 'habit', hideLabel = false }: Props) {
+  const { t } = useI18n();
   const emojis = getEmojisForVariant(variant);
   return (
     <div>
       {!hideLabel && (
         <label className="block text-sm font-medium text-[var(--text-2)] mb-2">
-          {variant === 'quit' ? '戒除图标' : '图标'}
+          {variant === 'quit' ? t('habitForm.quitIconLabel') : t('habitForm.iconLabel')}
         </label>
       )}
       <div className="grid grid-cols-6 gap-2">

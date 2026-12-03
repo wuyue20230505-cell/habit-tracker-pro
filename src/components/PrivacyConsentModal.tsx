@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { getAppName } from '../config/app';
+import { useI18n } from '../i18n';
 import PrivacyPolicyContent from './PrivacyPolicyContent';
 
 interface Props {
@@ -6,35 +8,48 @@ interface Props {
   onDisagree: () => void;
 }
 
-const KEY_POINTS = [
-  ['🔐', '我们仅收集为您提供核心服务所必需的信息：邮箱、昵称、头像、打卡记录、番茄钟数据'],
-  ['🛡️', '您的数据仅用于核心功能，绝不用于广告、画像或出售给任何第三方'],
-  ['🗑️', '您可随时在应用内删除账号，所有云端数据将被永久删除'],
-] as const;
-
 /**
- * 首次启动隐私政策同意弹窗（华为审核 7.5 要求：首次启动明示隐私政策）
- * 用户未同意前不初始化任何数据收集（Supabase 会话等由外层 PrivacyGate 拦截）
+ * 首次启动隐私政策同意弹窗
+ * 用户未同意前不初始化任何外部请求（Supabase 客户端惰性创建 + 外层 PrivacyGate 拦截）
  */
 export default function PrivacyConsentModal({ onAgree, onDisagree }: Props) {
+  const { t, lang, isEn, setLang } = useI18n();
   const [showFull, setShowFull] = useState(false);
+
+  const keyPoints: [string, string][] = [
+    ['🔐', t('privacy.kp1')],
+    ['🛡️', t('privacy.kp2')],
+    ['🗑️', t('privacy.kp3')],
+  ];
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
-      <div className="bg-[#FFF9E8] rounded-3xl p-6 max-w-sm w-full shadow-2xl border border-amber-200 flex flex-col max-h-[85dvh] max-h-[85vh]">
+      <div
+        className="relative rounded-3xl p-6 max-w-sm w-full shadow-2xl flex flex-col max-h-[85dvh] max-h-[85vh]"
+        style={{ background: 'var(--card)', border: '1px solid var(--border)', color: 'var(--text)' }}
+      >
+        <button
+          type="button"
+          onClick={() => setLang(isEn ? 'zh-CN' : 'en')}
+          className="absolute top-4 right-4 text-[11px] px-2 py-0.5 rounded-full border"
+          style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--muted)' }}
+        >
+          {isEn ? '中文' : 'EN'}
+        </button>
+
         <div className="text-center mb-4 shrink-0">
           <span className="text-4xl block mb-2">🛡️</span>
-          <h1 className="text-lg font-bold text-amber-900 drop-shadow-sm">隐私政策提示</h1>
+          <h1 className="text-lg font-bold" style={{ color: 'var(--text)' }}>{t('privacy.modalTitle')}</h1>
         </div>
 
         {!showFull ? (
           <>
-            <div className="text-center text-xs text-stone-600 mb-4">
-              欢迎使用打卡番茄钟！在使用本应用前，请仔细阅读并同意我们的隐私政策。
+            <div className="text-center text-xs mb-4" style={{ color: 'var(--muted)' }}>
+              {t('privacy.modalIntro', { appName: getAppName(lang) })}
             </div>
             <ul className="space-y-2.5 mb-5">
-              {KEY_POINTS.map(([icon, text]) => (
-                <li key={text} className="flex items-start gap-2 text-xs text-stone-700 leading-relaxed">
+              {keyPoints.map(([icon, text]) => (
+                <li key={text} className="flex items-start gap-2 text-xs leading-relaxed" style={{ color: 'var(--text-2)' }}>
                   <span className="shrink-0">{icon}</span>
                   <span>{text}</span>
                 </li>
@@ -42,22 +57,24 @@ export default function PrivacyConsentModal({ onAgree, onDisagree }: Props) {
             </ul>
             <button
               onClick={() => setShowFull(true)}
-              className="text-xs text-indigo-600 underline underline-offset-4 mb-5 text-center w-full hover:text-indigo-500"
+              className="text-xs underline underline-offset-4 mb-5 text-center w-full"
+              style={{ color: 'var(--accent)' }}
             >
-              查看完整隐私政策
+              {t('privacy.viewFull')}
             </button>
             <div className="space-y-2 shrink-0">
               <button
                 onClick={onAgree}
                 className="w-full py-3 rounded-xl bg-indigo-500 text-white font-bold text-sm hover:bg-indigo-600 transition-all active:scale-[0.98]"
               >
-                同意并继续
+                {t('privacy.agree')}
               </button>
               <button
                 onClick={onDisagree}
-                className="w-full py-2.5 rounded-xl bg-white/60 text-stone-600 text-sm border border-stone-300 hover:bg-white transition-all"
+                className="w-full py-2.5 rounded-xl text-sm transition-all"
+                style={{ background: 'var(--surface)', color: 'var(--text-2)', border: '1px solid var(--border)' }}
               >
-                不同意，退出
+                {t('privacy.disagree')}
               </button>
             </div>
           </>
@@ -71,19 +88,21 @@ export default function PrivacyConsentModal({ onAgree, onDisagree }: Props) {
                 onClick={onAgree}
                 className="w-full py-3 rounded-xl bg-indigo-500 text-white font-bold text-sm hover:bg-indigo-600 transition-all active:scale-[0.98]"
               >
-                同意并继续
+                {t('privacy.agree')}
               </button>
               <button
                 onClick={onDisagree}
-                className="w-full py-2.5 rounded-xl bg-white/60 text-stone-600 text-sm border border-stone-300 hover:bg-white transition-all"
+                className="w-full py-2.5 rounded-xl text-sm transition-all"
+                style={{ background: 'var(--surface)', color: 'var(--text-2)', border: '1px solid var(--border)' }}
               >
-                不同意，退出
+                {t('privacy.disagree')}
               </button>
               <button
                 onClick={() => setShowFull(false)}
-                className="w-full py-2 text-xs text-stone-500 hover:text-stone-700 transition-all"
+                className="w-full py-2 text-xs transition-all"
+                style={{ color: 'var(--muted)' }}
               >
-                ← 返回摘要
+                {t('privacy.backSummary')}
               </button>
             </div>
           </>

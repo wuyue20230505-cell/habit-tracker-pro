@@ -2,6 +2,8 @@
 // 顶部可整年切换，不用在原生日期控件里一个月一个月地划。
 
 import { useEffect, useState } from 'react';
+import { useI18n } from '../i18n';
+import { getMonthName } from '../utils/date';
 
 interface Props {
   open: boolean;
@@ -42,7 +44,8 @@ function clamp(n: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, n));
 }
 
-export default function DatePicker({ open, title = '选择日期', value, min, max, onClose, onConfirm }: Props) {
+export default function DatePicker({ open, title, value, min, max, onClose, onConfirm }: Props) {
+  const { t, lang } = useI18n();
   const currentYear = new Date().getFullYear();
   const minParts = parseDate(min);
   const maxParts = parseDate(max);
@@ -97,9 +100,11 @@ export default function DatePicker({ open, title = '选择日期', value, min, m
       >
         <div className="flex items-center justify-between mb-3">
           <button type="button" onClick={onClose} className="text-sm px-1 py-1" style={{ color: 'var(--muted)' }}>
-            取消
+            {t('common.cancel')}
           </button>
-          <span className="text-base font-bold" style={{ color: 'var(--text)' }}>{title}</span>
+          <span className="text-base font-bold" style={{ color: 'var(--text)' }}>
+            {title || t('datePicker.title')}
+          </span>
           <button
             type="button"
             disabled={outOfRange}
@@ -107,7 +112,7 @@ export default function DatePicker({ open, title = '选择日期', value, min, m
             className="text-sm font-semibold px-1 py-1 disabled:opacity-30"
             style={{ color: 'var(--accent)' }}
           >
-            确定
+            {t('common.ok')}
           </button>
         </div>
 
@@ -119,12 +124,12 @@ export default function DatePicker({ open, title = '选择日期', value, min, m
             disabled={year <= yearMin}
             className="text-2xl px-3 leading-none disabled:opacity-20"
             style={{ color: 'var(--muted)' }}
-            aria-label="上一年"
+            aria-label={t('datePicker.prevYear')}
           >
             ‹
           </button>
           <span className="text-base font-semibold tabular-nums" style={{ color: 'var(--text)' }}>
-            {year}年
+            {t('common.yearSuffix', { year })}
           </span>
           <button
             type="button"
@@ -132,7 +137,7 @@ export default function DatePicker({ open, title = '选择日期', value, min, m
             disabled={year >= yearMax}
             className="text-2xl px-3 leading-none disabled:opacity-20"
             style={{ color: 'var(--muted)' }}
-            aria-label="下一年"
+            aria-label={t('datePicker.nextYear')}
           >
             ›
           </button>
@@ -155,7 +160,7 @@ export default function DatePicker({ open, title = '选择日期', value, min, m
                   : { color: 'var(--text-2)', background: 'var(--surface)' }
               }
             >
-              {m}月
+              {getMonthName(m - 1, lang)}
             </button>
           ))}
         </div>
@@ -187,7 +192,7 @@ export default function DatePicker({ open, title = '选择日期', value, min, m
         </div>
 
         <p className="text-[11px] mt-3 text-center" style={{ color: 'var(--muted-2)' }}>
-          已选 {selected}
+          {t('datePicker.selected', { date: selected })}
         </p>
       </div>
     </div>

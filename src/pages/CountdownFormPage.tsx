@@ -4,6 +4,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
+import { resolveWeekStartsOn } from '../config/app';
+import { useI18n } from '../i18n';
 import { showToast } from '../utils/toast';
 import {
   getExactAlarmSetting,
@@ -11,7 +13,18 @@ import {
   openExactAlarmSettings,
   requestNotificationPermission,
 } from '../utils/notifications';
-import { CARD_COLORS, BORDER_COLORS, nextMonthlyDate, nextYearlyDate } from '../utils/countdown';
+import {
+  CARD_COLORS,
+  BORDER_COLORS,
+  calcDays,
+  nextLunarMonthlyDate,
+  nextLunarYearlyDate,
+  nextMonthlyDate,
+  nextWeeklyDate,
+  nextYearlyDate,
+} from '../utils/countdown';
+import { formatMonthDay, getWeekdayOrder, today as todayLocal } from '../utils/date';
+import { getWeekdaySingleLabel } from '../utils/habitSchedule';
 import { fileToCoverDataUrl } from '../utils/imageIcon';
 import { lunarToSolar, solarToLunar, formatLunarDate, getLunarMonthName, getLunarDayName } from '../utils/lunar';
 import LunarCalendarPicker from '../components/LunarCalendarPicker';
@@ -19,61 +32,20 @@ import MonthDayPicker from '../components/MonthDayPicker';
 import DatePicker from '../components/DatePicker';
 import type { CountdownRepeat, CalendarType } from '../types';
 
-const REPEATS: { key: CountdownRepeat; label: string }[] = [
-  { key: 'none', label: '不重复' },
-  { key: 'yearly', label: '每年' },
-  { key: 'monthly', label: '每月' },
-  { key: 'weekly', label: '每周' },
-];
-
-const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
-
-/** 将 Date 转为 YYYY-MM-DD（本地时区安全） */
-function toDateStr(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-/** 本地时区今天 */
-function todayLocal(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-/** 从公历日期找到下一个匹配的农历月日（每年模式） */
-function findNextLunarYearly(lunarMonth: number, lunarDay: number): string {
-  const start = new Date(todayLocal() + 'T00:00:00');
-  for (let i = 0; i < 400; i++) {
-    const check = new Date(start);
-    check.setDate(check.getDate() + i);
-    const s = toDateStr(check);
-    try {
-      const lunar = solarToLunar(s);
-      if (lunar.month === lunarMonth && lunar.day === lunarDay && !lunar.isLeap) return s;
-    } catch { /* continue */ }
-  }
-  return '';
-}
-
-/** 从公历日期找到下一个匹配的农历日（每月模式） */
-function findNextLunarMonthly(lunarDay: number): string {
-  const start = new Date(todayLocal() + 'T00:00:00');
-  for (let i = 0; i < 60; i++) {
-    const check = new Date(start);
-    check.setDate(check.getDate() + i);
-    const s = toDateStr(check);
-    try {
-      const lunar = solarToLunar(s);
-      if (lunar.day === lunarDay && !lunar.isLeap) return s;
-    } catch { /* continue */ }
-  }
-  return '';
-}
-
 export default function CountdownFormPage() {
   const { id } = useParams<{ id?: string }>();
   const navigate = useNavigate();
   const { state, addCountdown, updateCountdown } = useApp();
+  const { t, lang, isEn } = useI18n();
   const existing = id ? state.countdowns.find((c) => c.id === id) : undefined;
+  const weekdayOrder = getWeekdayOrder(resolveWeekStartsOn(state.settings?.weekStartsOn, lang));
+
+  const repeats: { key: CountdownRepeat; label: string }[] = [
+    { key: 'none', label: t('countdown.repeatShortNone') },
+    { key: 'yearly', label: t('countdown.repeatShortYearly') },
+    { key: 'monthly', label: t('countdown.repeatShortMonthly') },
+    { key: 'weekly', label: t('countdown.repeatShortWeekly') },
+  ];
 
   const [name, setName] = useState('');
   const [color, setColor] = useState(CARD_COLORS[0]);
@@ -114,12 +86,29 @@ export default function CountdownFormPage() {
 
   // 每周：星期几
   const [weeklyDay, setWeeklyDay] = useState(0);
+  const [dateEdited, setDateEdited] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  // 英文模式默认隐藏农历；但在编辑历史农历倒数日时，若用户未主动修改日期/重复，完整保留原农历排期不损坏数据
+  const preservingLegacyLunar = Boolean(isEn && existing?.calendarType === 'lunar' && !dateEdited);
+  const effectiveCalendarType: CalendarType = preservingLegacyLunar
+    ? 'lunar'
+    : isEn
+      ? 'solar'
+      : calendarType;
 
   // 计算 targetDate
   const computeTargetFromInputs = useCallback(() => {
+    if (preservingLegacyLunar && existing) {
+      const next =
+        existing.repeat !== 'none'
+          ? calcDays(existing.targetDate, existing.repeat, undefined, 'lunar', todayLocal(), lang).nextDate
+          : existing.targetDate;
+      setComputedSolar(next);
+      return;
+    }
     if (repeat === 'none') {
-      if (calendarType === 'lunar') {
+      if (effectiveCalendarType === 'lunar') {
         const yn = parseInt(lunarYear, 10);
         const mn = parseInt(lunarMonth, 10);
         const dn = parseInt(lunarDay, 10);
@@ -142,9 +131,8 @@ export default function CountdownFormPage() {
     }
 
     if (repeat === 'yearly') {
-      if (calendarType === 'lunar') {
-        const s = findNextLunarYearly(yearlyLMonth, yearlyLDay);
-        setComputedSolar(s);
+      if (effectiveCalendarType === 'lunar') {
+        setComputedSolar(nextLunarYearlyDate(todayLocal(), yearlyLMonth, yearlyLDay));
       } else {
         // 与 countdown.ts 同一套算法：2/29 会逐年找到闰年，不会落到 3/1
         setComputedSolar(nextYearlyDate(todayLocal(), yearlyMonth, yearlyDay));
@@ -153,9 +141,8 @@ export default function CountdownFormPage() {
     }
 
     if (repeat === 'monthly') {
-      if (calendarType === 'lunar') {
-        const s = findNextLunarMonthly(monthlyLDay);
-        setComputedSolar(s);
+      if (effectiveCalendarType === 'lunar') {
+        setComputedSolar(nextLunarMonthlyDate(todayLocal(), monthlyLDay));
       } else {
         // 没有这一天的月份直接跳过（如每月31日 → 下个有31号的月份）
         setComputedSolar(nextMonthlyDate(todayLocal(), monthlyDay));
@@ -164,15 +151,10 @@ export default function CountdownFormPage() {
     }
 
     if (repeat === 'weekly') {
-      const now = new Date(todayLocal() + 'T00:00:00');
-      const nowDay = now.getDay();
-      let daysUntil = weeklyDay - nowDay;
-      if (daysUntil < 0) daysUntil += 7;
-      const next = new Date(now);
-      next.setDate(next.getDate() + (daysUntil === 0 ? 7 : daysUntil));
-      setComputedSolar(toDateStr(next));
+      // 与 countdown.ts 列表页统一：选今天对应的星期即今天（0天），不再跳到下周
+      setComputedSolar(nextWeeklyDate(todayLocal(), weeklyDay));
     }
-  }, [repeat, calendarType, solarYear, solarMonth, solarDay, lunarYear, lunarMonth, lunarDay, lunarIsLeap,
+  }, [preservingLegacyLunar, existing, lang, repeat, effectiveCalendarType, solarYear, solarMonth, solarDay, lunarYear, lunarMonth, lunarDay, lunarIsLeap,
       yearlyMonth, yearlyDay, yearlyLMonth, yearlyLDay, monthlyDay, monthlyLDay, weeklyDay]);
 
   useEffect(() => {
@@ -181,6 +163,7 @@ export default function CountdownFormPage() {
 
   // 编辑模式填充
   useEffect(() => {
+    setDateEdited(false);
     if (existing) {
       setName(existing.name);
       setColor(existing.color);
@@ -194,10 +177,16 @@ export default function CountdownFormPage() {
       setComputedSolar(existing.targetDate);
       setSkipRest(!!(existing.skipHolidays || existing.skipWeekends));
 
+      const baseDate = new Date(existing.targetDate + 'T00:00:00');
+      if (!Number.isNaN(baseDate.getTime())) {
+        setSolarYear(String(baseDate.getFullYear()));
+        setSolarMonth(String(baseDate.getMonth() + 1));
+        setSolarDay(String(baseDate.getDate()));
+      }
+
       if (existing.repeat === 'yearly') {
-        const d = new Date(existing.targetDate + 'T00:00:00');
-        setYearlyMonth(d.getMonth() + 1);
-        setYearlyDay(d.getDate());
+        setYearlyMonth(baseDate.getMonth() + 1);
+        setYearlyDay(baseDate.getDate());
         if (existing.calendarType === 'lunar') {
           try {
             const lunar = solarToLunar(existing.targetDate);
@@ -206,8 +195,7 @@ export default function CountdownFormPage() {
           } catch { /* fallback */ }
         }
       } else if (existing.repeat === 'monthly') {
-        const d = new Date(existing.targetDate + 'T00:00:00');
-        setMonthlyDay(d.getDate());
+        setMonthlyDay(baseDate.getDate());
         if (existing.calendarType === 'lunar') {
           try {
             const lunar = solarToLunar(existing.targetDate);
@@ -215,23 +203,15 @@ export default function CountdownFormPage() {
           } catch { /* fallback */ }
         }
       } else if (existing.repeat === 'weekly') {
-        const d = new Date(existing.targetDate + 'T00:00:00');
-        setWeeklyDay(d.getDay());
-      } else {
-        if (existing.calendarType === 'lunar') {
-          try {
-            const lunar = solarToLunar(existing.targetDate);
-            setLunarYear(String(lunar.year));
-            setLunarMonth(String(lunar.month));
-            setLunarDay(String(lunar.day));
-            setLunarIsLeap(lunar.isLeap);
-          } catch { /* fallback */ }
-        } else {
-          const d = new Date(existing.targetDate + 'T00:00:00');
-          setSolarYear(String(d.getFullYear()));
-          setSolarMonth(String(d.getMonth() + 1));
-          setSolarDay(String(d.getDate()));
-        }
+        setWeeklyDay(baseDate.getDay());
+      } else if (existing.calendarType === 'lunar') {
+        try {
+          const lunar = solarToLunar(existing.targetDate);
+          setLunarYear(String(lunar.year));
+          setLunarMonth(String(lunar.month));
+          setLunarDay(String(lunar.day));
+          setLunarIsLeap(lunar.isLeap);
+        } catch { /* fallback */ }
       }
     }
   }, [id]);
@@ -244,41 +224,42 @@ export default function CountdownFormPage() {
       // 压成可持久化的 data URL，避免 blob: 离开页面或刷新后失效
       setImage(await fileToCoverDataUrl(file));
     } catch (err: any) {
-      showToast(err?.message || '图片处理失败');
+      showToast(err?.message || t('image.readFailed'));
     }
   };
 
   const handleSave = () => {
     if (!name.trim()) {
-      showToast('请输入事件名称');
+      showToast(t('countdownForm.toastEnterName'));
       return;
     }
     if (!computedSolar || !/^\d{4}-\d{2}-\d{2}$/.test(computedSolar)) {
-      showToast('请输入有效日期');
+      showToast(t('countdownForm.toastInvalidDate'));
       return;
     }
 
+    const finalTargetDate = preservingLegacyLunar && existing ? existing.targetDate : computedSolar;
     const data = {
       name: name.trim(),
       color,
-      targetDate: computedSolar,
-      calendarType,
+      targetDate: finalTargetDate,
+      calendarType: effectiveCalendarType,
       repeat,
       note: note.trim() || undefined,
       image: image || undefined,
       borderColor: borderColor || undefined,
       pinned,
       remindEnabled: remind,
-      skipHolidays: skipRest,
+      skipHolidays: !isEn && skipRest,
       skipWeekends: skipRest,
     };
 
     if (existing) {
       updateCountdown(existing.id, data as any);
-      showToast('已保存');
+      showToast(t('common.saved'));
     } else {
       addCountdown(data as any);
-      showToast('已创建');
+      showToast(t('common.created'));
     }
 
     setTimeout(() => navigate(-1), 600);
@@ -288,12 +269,12 @@ export default function CountdownFormPage() {
     ? { backgroundImage: `url(${image})`, backgroundSize: 'cover', backgroundPosition: 'center' }
     : { background: color };
 
-  // 农历已选日期的展示文本（如：2026年七月廿三）
-  const lunarDisplay = computedSolar
+  // 农历已选日期的展示文本（仅中文模式）
+  const lunarDisplay = !isEn && computedSolar
     ? (() => {
         try {
           const l = solarToLunar(computedSolar);
-          return `${l.year}年${formatLunarDate(l)}`;
+          return `${t('common.yearSuffix', { year: l.year })}${formatLunarDate(l)}`;
         } catch {
           return computedSolar;
         }
@@ -305,8 +286,12 @@ export default function CountdownFormPage() {
       <div className="ht-wrap">
         {/* 导航栏 */}
         <div className="flex items-center justify-between mb-4">
-          <button onClick={() => navigate(-1)} className="text-[var(--text-2)] hover:text-[var(--text)] text-sm">← 返回</button>
-          <h1 className="text-lg font-bold text-[var(--text)]">{existing ? '编辑倒数日' : '新建倒数日'}</h1>
+          <button onClick={() => navigate(-1)} className="text-[var(--text-2)] hover:text-[var(--text)] text-sm">
+            ← {t('common.back')}
+          </button>
+          <h1 className="text-lg font-bold text-[var(--text)]">
+            {existing ? t('countdownForm.editTitle') : t('countdownForm.newTitle')}
+          </h1>
           <div className="w-12" />
         </div>
 
@@ -315,12 +300,12 @@ export default function CountdownFormPage() {
           className="rounded-2xl h-40 flex items-center justify-center mb-4 shadow-lg"
           style={coverStyle}
         >
-          {!image && <span className="text-white/60 text-lg">{name || '预览'}</span>}
+          {!image && <span className="text-white/60 text-lg">{name || t('countdownForm.preview')}</span>}
         </div>
 
         {/* 背景图片 */}
         <div className="mb-4">
-          <label className="block text-sm font-medium text-[var(--text-2)] mb-2">背景图片</label>
+          <label className="block text-sm font-medium text-[var(--text-2)] mb-2">{t('countdownForm.bgImage')}</label>
           <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
           {image ? (
             <div className="flex items-center gap-3">
@@ -330,14 +315,14 @@ export default function CountdownFormPage() {
                 className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--surface)] hover:bg-[var(--surface-2)] text-sm text-[var(--text)]"
               >
                 <img src={image} className="w-8 h-8 rounded-lg object-cover" alt="" />
-                点击更换
+                {t('countdownForm.changeImage')}
               </button>
               <button
                 type="button"
                 onClick={() => setImage('')}
                 className="text-sm text-red-400 hover:text-red-300"
               >
-                移除
+                {t('common.remove')}
               </button>
             </div>
           ) : (
@@ -347,32 +332,35 @@ export default function CountdownFormPage() {
               className="flex items-center gap-2 px-4 py-3 rounded-xl bg-[var(--surface)] hover:bg-[var(--surface-2)] text-sm text-[var(--text-2)] w-full justify-center"
             >
               <span>📷</span>
-              <span>点击上传背景图</span>
+              <span>{t('countdownForm.uploadImage')}</span>
             </button>
           )}
         </div>
 
         {/* 事件名称 */}
         <div className="mb-4">
-          <label className="block text-sm font-medium text-[var(--text-2)] mb-2">事件名称</label>
+          <label className="block text-sm font-medium text-[var(--text-2)] mb-2">{t('countdownForm.nameLabel')}</label>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="例如：恋爱纪念日"
-            maxLength={16}
+            placeholder={t('countdownForm.namePlaceholder')}
+            maxLength={32}
             className="ht-input"
           />
         </div>
 
         {/* 重复类型 */}
         <div className="mb-4">
-          <label className="block text-sm font-medium text-[var(--text-2)] mb-2">重复</label>
+          <label className="block text-sm font-medium text-[var(--text-2)] mb-2">{t('countdownForm.repeatLabel')}</label>
           <div className="flex gap-2">
-            {REPEATS.map((r) => (
+            {repeats.map((r) => (
               <button
                 key={r.key}
                 type="button"
-                onClick={() => setRepeat(r.key)}
+                onClick={() => {
+                  if (r.key !== repeat) setDateEdited(true);
+                  setRepeat(r.key);
+                }}
                 className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
                   repeat === r.key
                     ? 'bg-indigo-500 text-white'
@@ -383,25 +371,30 @@ export default function CountdownFormPage() {
               </button>
             ))}
           </div>
+          {preservingLegacyLunar && (
+            <p className="text-xs text-amber-600 dark:text-amber-400 mt-2">
+              {t('countdownForm.lunarPreservedHint')}
+            </p>
+          )}
         </div>
 
-        {/* 日历类型（每周不显示农历） */}
-        {repeat !== 'weekly' && (
+        {/* 日历类型（中文模式下且非每周重复时显示公历/农历切换） */}
+        {!isEn && repeat !== 'weekly' && (
           <div className="mb-4">
-            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">日历类型</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">{t('countdownForm.calendarTypeLabel')}</label>
             <div className="flex gap-2">
-              {(['solar', 'lunar'] as CalendarType[]).map((t) => (
+              {(['solar', 'lunar'] as CalendarType[]).map((calType) => (
                 <button
-                  key={t}
+                  key={calType}
                   type="button"
-                  onClick={() => setCalendarType(t)}
+                  onClick={() => setCalendarType(calType)}
                   className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
-                    calendarType === t
+                    calendarType === calType
                       ? 'bg-indigo-500 text-white'
                       : 'bg-[var(--surface)] text-[var(--text-2)] hover:bg-[var(--surface-2)]'
                   }`}
                 >
-                  {t === 'solar' ? '公历' : '农历'}
+                  {calType === 'solar' ? t('countdownDetail.solar') : t('countdownDetail.lunar')}
                 </button>
               ))}
             </div>
@@ -411,15 +404,17 @@ export default function CountdownFormPage() {
         {/* ======== 日期输入区 ======== */}
 
         {/* 不重复 + 公历：弹出公历日历框选择（与目标截止日期一致） */}
-        {repeat === 'none' && calendarType === 'solar' && (
+        {repeat === 'none' && (isEn || effectiveCalendarType === 'solar') && (
           <div className="mb-4">
-            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">公历日期</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">
+              {isEn ? t('countdownForm.dateLabel') : t('countdownForm.solarDateLabel')}
+            </label>
             <button
               type="button"
               onClick={() => setDatePickerOpen(true)}
               className="ht-input flex items-center justify-between text-left"
             >
-              <span>{computedSolar || '选择日期'}</span>
+              <span>{computedSolar || t('countdownForm.selectDate')}</span>
               <span style={{ color: 'var(--muted)' }}>📅</span>
             </button>
             <DatePicker
@@ -428,6 +423,7 @@ export default function CountdownFormPage() {
               onClose={() => setDatePickerOpen(false)}
               onConfirm={(v) => {
                 const [y, m, d] = v.split('-');
+                setDateEdited(true);
                 setSolarYear(y); setSolarMonth(m); setSolarDay(d);
                 setDatePickerOpen(false);
               }}
@@ -435,10 +431,10 @@ export default function CountdownFormPage() {
           </div>
         )}
 
-        {/* 不重复 + 农历：弹出农历日历框选择 */}
-        {repeat === 'none' && calendarType === 'lunar' && (
+        {/* 不重复 + 农历：弹出农历日历框选择（仅中文模式） */}
+        {!isEn && repeat === 'none' && effectiveCalendarType === 'lunar' && (
           <div className="mb-4">
-            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">农历日期</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">{t('countdownForm.lunarDateLabel')}</label>
             <button
               type="button"
               onClick={() => setLunarPickerOpen(true)}
@@ -446,33 +442,45 @@ export default function CountdownFormPage() {
             >
               <span>📅</span>
               <span className={lunarDisplay ? '' : 'text-[var(--muted-2)]'}>
-                {lunarDisplay || '点击选择农历日期'}
+                {lunarDisplay || t('countdownForm.selectLunarDate')}
               </span>
             </button>
-            {computedSolar && <p className="text-[var(--muted)] text-xs mt-1">对应公历：{computedSolar}</p>}
+            {computedSolar && (
+              <p className="text-[var(--muted)] text-xs mt-1">
+                {t('countdownForm.correspondingSolar', { date: computedSolar })}
+              </p>
+            )}
           </div>
         )}
 
         {/* 每年 + 公历：弹框选择月日 */}
-        {repeat === 'yearly' && calendarType === 'solar' && (
+        {repeat === 'yearly' && (isEn || effectiveCalendarType === 'solar') && (
           <div className="mb-4">
-            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">每年几月几日</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">{t('countdownForm.yearlySolarLabel')}</label>
             <button
               type="button"
               onClick={() => setPicker('ys')}
               className="ht-input flex items-center gap-2 text-left"
             >
               <span>📅</span>
-              <span>{yearlyMonth}月{yearlyDay}日</span>
+              <span>
+                {preservingLegacyLunar && computedSolar
+                  ? computedSolar
+                  : formatMonthDay(yearlyMonth, yearlyDay, lang)}
+              </span>
             </button>
-            {computedSolar && <p className="text-[var(--muted)] text-xs mt-1">下次日期：{computedSolar}</p>}
+            {computedSolar && (
+              <p className="text-[var(--muted)] text-xs mt-1">
+                {t('countdownForm.nextDate', { date: computedSolar })}
+              </p>
+            )}
           </div>
         )}
 
-        {/* 每年 + 农历：弹框选择农历月日 */}
-        {repeat === 'yearly' && calendarType === 'lunar' && (
+        {/* 每年 + 农历：弹框选择农历月日（仅中文模式） */}
+        {!isEn && repeat === 'yearly' && effectiveCalendarType === 'lunar' && (
           <div className="mb-4">
-            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">每年农历几月几日</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">{t('countdownForm.yearlyLunarLabel')}</label>
             <button
               type="button"
               onClick={() => setPicker('yl')}
@@ -481,30 +489,42 @@ export default function CountdownFormPage() {
               <span>📅</span>
               <span>{getLunarMonthName(yearlyLMonth, false)}{getLunarDayName(yearlyLDay)}</span>
             </button>
-            {computedSolar && <p className="text-[var(--muted)] text-xs mt-1">下次公历日期：{computedSolar}</p>}
+            {computedSolar && (
+              <p className="text-[var(--muted)] text-xs mt-1">
+                {t('countdownForm.nextSolarDate', { date: computedSolar })}
+              </p>
+            )}
           </div>
         )}
 
         {/* 每月 + 公历：弹框选择几号 */}
-        {repeat === 'monthly' && calendarType === 'solar' && (
+        {repeat === 'monthly' && (isEn || effectiveCalendarType === 'solar') && (
           <div className="mb-4">
-            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">每月几号</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">{t('countdownForm.monthlySolarLabel')}</label>
             <button
               type="button"
               onClick={() => setPicker('ms')}
               className="ht-input flex items-center gap-2 text-left"
             >
               <span>📅</span>
-              <span>{monthlyDay}日</span>
+              <span>
+                {preservingLegacyLunar && computedSolar
+                  ? computedSolar
+                  : t('common.daySuffix', { day: monthlyDay })}
+              </span>
             </button>
-            {computedSolar && <p className="text-[var(--muted)] text-xs mt-1">下次日期：{computedSolar}</p>}
+            {computedSolar && (
+              <p className="text-[var(--muted)] text-xs mt-1">
+                {t('countdownForm.nextDate', { date: computedSolar })}
+              </p>
+            )}
           </div>
         )}
 
-        {/* 每月 + 农历：弹框选择农历几日 */}
-        {repeat === 'monthly' && calendarType === 'lunar' && (
+        {/* 每月 + 农历：弹框选择农历几日（仅中文模式） */}
+        {!isEn && repeat === 'monthly' && effectiveCalendarType === 'lunar' && (
           <div className="mb-4">
-            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">每月农历几日</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">{t('countdownForm.monthlyLunarLabel')}</label>
             <button
               type="button"
               onClick={() => setPicker('ml')}
@@ -513,31 +533,39 @@ export default function CountdownFormPage() {
               <span>📅</span>
               <span>{getLunarDayName(monthlyLDay)}</span>
             </button>
-            {computedSolar && <p className="text-[var(--muted)] text-xs mt-1">下次公历日期：{computedSolar}</p>}
+            {computedSolar && (
+              <p className="text-[var(--muted)] text-xs mt-1">
+                {t('countdownForm.nextSolarDate', { date: computedSolar })}
+              </p>
+            )}
           </div>
         )}
 
         {/* 每周：星期几 */}
         {repeat === 'weekly' && (
           <div className="mb-4">
-            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">每周几</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">{t('countdownForm.weeklyLabel')}</label>
             <div className="flex gap-1">
-              {WEEKDAYS.map((name, i) => (
+              {weekdayOrder.map((dayIdx) => (
                 <button
-                  key={i}
+                  key={dayIdx}
                   type="button"
-                  onClick={() => setWeeklyDay(i)}
-                  className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
-                    weeklyDay === i
+                  onClick={() => { setDateEdited(true); setWeeklyDay(dayIdx); }}
+                  className={`flex-1 py-2 px-0.5 rounded-xl text-[11px] sm:text-sm font-medium transition-all ${
+                    weeklyDay === dayIdx
                       ? 'bg-indigo-500 text-white'
                       : 'bg-[var(--surface)] text-[var(--text-2)] hover:bg-[var(--surface-2)]'
                   }`}
                 >
-                  {name}
+                  {getWeekdaySingleLabel(dayIdx, lang)}
                 </button>
               ))}
             </div>
-            {computedSolar && <p className="text-[var(--muted)] text-xs mt-1">下次日期：{computedSolar}</p>}
+            {computedSolar && (
+              <p className="text-[var(--muted)] text-xs mt-1">
+                {t('countdownForm.nextDate', { date: computedSolar })}
+              </p>
+            )}
           </div>
         )}
 
@@ -545,8 +573,12 @@ export default function CountdownFormPage() {
         <div className="mb-4">
           <div className="bg-[var(--surface)] rounded-xl p-4 flex items-center gap-3">
             <div className="flex-1">
-              <span className="text-sm font-medium text-[var(--text)]">🏖️ 跳过法定节假日和周末</span>
-              <p className="text-xs text-[var(--muted)] mt-0.5">倒数天数只统计工作日（调休上班的周末照常计算）</p>
+              <span className="text-sm font-medium text-[var(--text)]">
+                {isEn ? t('countdownForm.skipEnTitle') : t('countdownForm.skipCnTitle')}
+              </span>
+              <p className="text-xs text-[var(--muted)] mt-0.5">
+                {isEn ? t('countdownForm.skipEnDesc') : t('countdownForm.skipCnDesc')}
+              </p>
             </div>
             <button
               type="button"
@@ -566,7 +598,7 @@ export default function CountdownFormPage() {
 
         {/* 背景颜色 */}
         <div className="mb-4">
-          <label className="block text-sm font-medium text-[var(--text-2)] mb-2">背景颜色</label>
+          <label className="block text-sm font-medium text-[var(--text-2)] mb-2">{t('countdownForm.bgColor')}</label>
           <div className="flex flex-wrap gap-2">
             {CARD_COLORS.map((c) => (
               <button
@@ -584,7 +616,7 @@ export default function CountdownFormPage() {
 
         {/* 边框颜色 */}
         <div className="mb-4">
-          <label className="block text-sm font-medium text-[var(--text-2)] mb-2">边框颜色</label>
+          <label className="block text-sm font-medium text-[var(--text-2)] mb-2">{t('countdownForm.borderColor')}</label>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -609,11 +641,11 @@ export default function CountdownFormPage() {
 
         {/* 备注 */}
         <div className="mb-4">
-          <label className="block text-sm font-medium text-[var(--text-2)] mb-2">备注</label>
+          <label className="block text-sm font-medium text-[var(--text-2)] mb-2">{t('countdownForm.noteLabel')}</label>
           <textarea
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="添加备注..."
+            placeholder={t('countdownForm.notePlaceholder')}
             maxLength={100}
             rows={3}
             className="ht-input resize-none"
@@ -624,7 +656,7 @@ export default function CountdownFormPage() {
         <div className="space-y-3 mb-6">
           <div className="bg-[var(--surface)] rounded-xl p-4 flex items-center gap-3">
             <div className="flex-1">
-              <span className="text-sm font-medium text-[var(--text)]">📌 置顶</span>
+              <span className="text-sm font-medium text-[var(--text)]">{t('countdownForm.pin')}</span>
             </div>
             <button
               type="button"
@@ -643,8 +675,8 @@ export default function CountdownFormPage() {
 
           <div className="bg-[var(--surface)] rounded-xl p-4 flex items-center gap-3">
             <div className="flex-1">
-              <span className="text-sm font-medium text-[var(--text)]">⏰ 到期前一天提醒</span>
-              <p className="text-xs text-[var(--muted)] mt-0.5">前一天 20:00 系统通知</p>
+              <span className="text-sm font-medium text-[var(--text)]">{t('countdownForm.remindTitle')}</span>
+              <p className="text-xs text-[var(--muted)] mt-0.5">{t('countdownForm.remindDesc')}</p>
             </div>
             <button
               type="button"
@@ -653,11 +685,11 @@ export default function CountdownFormPage() {
                 if (next && isNativeApp()) {
                   const ok = await requestNotificationPermission();
                   if (!ok) {
-                    showToast('通知权限没开，到点不会响；请到系统设置里允许通知');
+                    showToast(t('habitForm.toastNotifyDenied'));
                     return;
                   }
                   if (!(await getExactAlarmSetting())) {
-                    showToast('还要允许「闹钟和提醒」，通知才能准点');
+                    showToast(t('habitForm.toastExactAlarm'));
                     openExactAlarmSettings();
                   }
                 }
@@ -676,33 +708,36 @@ export default function CountdownFormPage() {
           </div>
         </div>
 
-        {/* 农历日历选择框 */}
-        <LunarCalendarPicker
-          open={lunarPickerOpen}
-          initialYear={lunarYear ? parseInt(lunarYear, 10) : undefined}
-          initialMonth={lunarMonth ? parseInt(lunarMonth, 10) : undefined}
-          initialIsLeap={lunarIsLeap}
-          onClose={() => setLunarPickerOpen(false)}
-          onSelect={(y, m, d, isLeap, solar) => {
-            setLunarYear(String(y));
-            setLunarMonth(String(m));
-            setLunarDay(String(d));
-            setLunarIsLeap(isLeap);
-            setComputedSolar(solar);
-            setLunarPickerOpen(false);
-          }}
-        />
+        {/* 农历日历选择框（仅中文模式） */}
+        {!isEn && (
+          <LunarCalendarPicker
+            open={lunarPickerOpen}
+            initialYear={lunarYear ? parseInt(lunarYear, 10) : undefined}
+            initialMonth={lunarMonth ? parseInt(lunarMonth, 10) : undefined}
+            initialIsLeap={lunarIsLeap}
+            onClose={() => setLunarPickerOpen(false)}
+            onSelect={(y, m, d, isLeap, solar) => {
+              setLunarYear(String(y));
+              setLunarMonth(String(m));
+              setLunarDay(String(d));
+              setLunarIsLeap(isLeap);
+              setComputedSolar(solar);
+              setLunarPickerOpen(false);
+            }}
+          />
+        )}
 
         {/* 每年/每月 月日选择弹框 */}
         <MonthDayPicker
           open={picker !== null}
           kind={picker === 'ms' || picker === 'ml' ? 'monthly' : 'yearly'}
-          calendar={picker === 'yl' || picker === 'ml' ? 'lunar' : 'solar'}
+          calendar={!isEn && (picker === 'yl' || picker === 'ml') ? 'lunar' : 'solar'}
           month={picker === 'yl' ? yearlyLMonth : yearlyMonth}
           day={picker === 'ys' ? yearlyDay : picker === 'yl' ? yearlyLDay : picker === 'ms' ? monthlyDay : monthlyLDay}
           preview={computedSolar}
           onClose={() => setPicker(null)}
           onSelect={(m, d) => {
+            setDateEdited(true);
             if (picker === 'ys') { setYearlyMonth(m); setYearlyDay(d); }
             else if (picker === 'yl') { setYearlyLMonth(m); setYearlyLDay(d); }
             else if (picker === 'ms') { setMonthlyDay(d); }
@@ -717,7 +752,7 @@ export default function CountdownFormPage() {
           onClick={handleSave}
           className="w-full py-3 rounded-xl bg-indigo-500 text-white font-medium hover:bg-indigo-600 transition-colors"
         >
-          {existing ? '保存' : '创建'}
+          {existing ? t('common.save') : t('common.create')}
         </button>
       </div>
     </div>

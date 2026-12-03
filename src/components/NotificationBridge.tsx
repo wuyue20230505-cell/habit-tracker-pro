@@ -12,13 +12,13 @@ import {
 
 /** 通知排期 + 点击通知跳转。放在 BrowserRouter 内部。 */
 export default function NotificationBridge() {
-  const { state, isCheckedIn } = useApp();
+  const { state, isCheckedIn, isSkippedOnDate } = useApp();
   const navigate = useNavigate();
   const stateRef = useRef(state);
-  const isCheckedInRef = useRef(isCheckedIn);
+  const isDoneRef = useRef((habitId: string, date: string) => isCheckedIn(habitId, date) || isSkippedOnDate(habitId, date));
   const askedRef = useRef(false);
   stateRef.current = state;
-  isCheckedInRef.current = isCheckedIn;
+  isDoneRef.current = (habitId: string, date: string) => isCheckedIn(habitId, date) || isSkippedOnDate(habitId, date);
 
   useEffect(() => {
     if (!isNativeApp()) return;
@@ -36,7 +36,7 @@ export default function NotificationBridge() {
       if (!isActive) return;
       syncReminders(
         stateRef.current,
-        (habit, date) => isCheckedInRef.current(habit.id, date),
+        (habit, date) => isDoneRef.current(habit.id, date),
       ).catch(() => {});
     }).then((h) => { appHandle = h; }).catch(() => {});
 
@@ -54,7 +54,7 @@ export default function NotificationBridge() {
       if (shouldAsk) askedRef.current = true;
       syncReminders(
         stateRef.current,
-        (habit, date) => isCheckedInRef.current(habit.id, date),
+        (habit, date) => isDoneRef.current(habit.id, date),
         { requestPermission: shouldAsk },
       ).catch(() => {});
     }, 1200);

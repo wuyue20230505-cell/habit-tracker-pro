@@ -1,8 +1,17 @@
 import { useState, useEffect, useRef } from 'react';
-import type { Habit, Frequency, HabitReminder } from '../types';
+import type { Habit, Frequency, HabitReminder, TimeOfDay } from '../types';
+import { useApp } from '../context/AppContext';
+import { resolveWeekStartsOn } from '../config/app';
+import { useI18n } from '../i18n';
 import EmojiPicker from './EmojiPicker';
 import FrequencyPicker from './FrequencyPicker';
 import { fileToIconDataUrl } from '../utils/imageIcon';
+import {
+  getHabitTimeOfDay,
+  getHabitWeekdays,
+  getTimeOfDayOptions,
+  normalizeWeekdays,
+} from '../utils/habitSchedule';
 import {
   getExactAlarmSetting,
   isNativeApp,
@@ -12,46 +21,54 @@ import {
 import { showToast } from '../utils/toast';
 import { HABIT_COLORS, normalizeHabitColor } from '../utils/colors';
 
-// 与小程序共用同一套 hex 色值；旧数据里的 Tailwind 类名由 normalizeHabitColor 转换
 const COLORS = HABIT_COLORS;
-
-// 番茄钟时长范围与小程序一致：5–120 分钟
 const clampPomodoro = (n: number) => Math.max(5, Math.min(120, Math.round(n)));
+
+export interface HabitFormSaveData {
+  name: string;
+  emoji: string;
+  color: string;
+  frequency: Frequency;
+  targetWeekdays?: number[];
+  timeOfDay: TimeOfDay;
+  usePomodoro: boolean;
+  pomodoroMinutes: number;
+  dailyGoal: number;
+  excludeHolidays: boolean;
+  excludeWeekends: boolean;
+  unit?: string;
+  amountPerCheckin?: number;
+  iconImage?: string;
+  reminder?: HabitReminder;
+}
 
 interface Props {
   open: boolean;
   habit?: Habit | null;
-  onSave: (data: {
-    name: string;
-    emoji: string;
-    color: string;
-    frequency: Frequency;
-    usePomodoro: boolean;
-    pomodoroMinutes: number;
-    dailyGoal: number;
-    excludeHolidays: boolean;
-    excludeWeekends: boolean;
-    unit?: string;
-    amountPerCheckin?: number;
-    iconImage?: string;
-    reminder?: HabitReminder;
-  }) => void;
+  onSave: (data: HabitFormSaveData) => void;
   onClose: () => void;
 }
 
 export default function HabitForm({ open, habit, onSave, onClose }: Props) {
+  const { state } = useApp();
+  const { t, lang, isEn } = useI18n();
+  const weekStartsOn = resolveWeekStartsOn(state.settings?.weekStartsOn, lang);
+  const timeOfDayOptions = getTimeOfDayOptions(lang);
+
   const [name, setName] = useState('');
   const [emoji, setEmoji] = useState('💪');
   const [color, setColor] = useState(COLORS[0]);
   const [frequency, setFrequency] = useState<Frequency>({ type: 'daily' });
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('anytime');
   const [usePomodoro, setUsePomodoro] = useState(false);
   const [pomodoroMinutes, setPomodoroMinutes] = useState(25);
-  // 输入框用字符串草稿：允许清空后重新输入，不会每敲一位就被钳到 5
   const [pomodoroDraft, setPomodoroDraft] = useState('25');
   const [dailyGoal, setDailyGoal] = useState(1);
+  const [dailyGoalDraft, setDailyGoalDraft] = useState('1');
   const [excludeRest, setExcludeRest] = useState(false);
   const [unit, setUnit] = useState('');
   const [amountPerCheckin, setAmountPerCheckin] = useState(1);
+  const [amountDraft, setAmountDraft] = useState('1');
   const [iconImage, setIconImage] = useState('');
   const [reminderEnabled, setReminderEnabled] = useState(false);
   const [reminderTime, setReminderTime] = useState('20:00');
@@ -63,15 +80,24 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
       setName(habit.name);
       setEmoji(habit.emoji);
       setColor(normalizeHabitColor(habit.color));
-      setFrequency(habit.frequency);
+      setFrequency(
+        habit.frequency.type === 'weekdays'
+          ? { type: 'weekdays', days: getHabitWeekdays(habit) }
+          : habit.frequency,
+      );
+      setTimeOfDay(getHabitTimeOfDay(habit));
       setUsePomodoro(habit.usePomodoro ?? false);
       const minutes = clampPomodoro(habit.pomodoroMinutes ?? 25);
       setPomodoroMinutes(minutes);
       setPomodoroDraft(String(minutes));
-      setDailyGoal(habit.dailyGoal ?? 1);
-      setExcludeRest(!!(habit.excludeHolidays || habit.excludeWeekends));
+      const dg = Math.max(1, Math.min(99, habit.dailyGoal ?? 1));
+      setDailyGoal(dg);
+      setDailyGoalDraft(String(dg));
+      setExcludeRest(!!(habit.excludeWeekends || habit.excludeHolidays));
       setUnit(habit.unit || '');
-      setAmountPerCheckin(habit.amountPerCheckin ?? 1);
+      const amt = Math.max(1, Math.min(9999, habit.amountPerCheckin ?? 1));
+      setAmountPerCheckin(amt);
+      setAmountDraft(String(amt));
       setIconImage(habit.iconImage || '');
       setReminderEnabled(!!habit.reminder?.enabled);
       setReminderTime(habit.reminder?.time || '20:00');
@@ -80,13 +106,16 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
       setEmoji('💪');
       setColor(COLORS[0]);
       setFrequency({ type: 'daily' });
+      setTimeOfDay('anytime');
       setUsePomodoro(false);
       setPomodoroMinutes(25);
       setPomodoroDraft('25');
       setDailyGoal(1);
+      setDailyGoalDraft('1');
       setExcludeRest(false);
       setUnit('');
       setAmountPerCheckin(1);
+      setAmountDraft('1');
       setIconImage('');
       setReminderEnabled(false);
       setReminderTime('20:00');
@@ -95,7 +124,6 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
 
   if (!open) return null;
 
-  // 空草稿回退到上一次有效值；0 也回退，避免保存出 0 分钟
   const parsePomodoro = () => {
     const raw = Number(pomodoroDraft);
     return Number.isFinite(raw) && raw > 0 ? clampPomodoro(raw) : pomodoroMinutes;
@@ -113,24 +141,62 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
     setPomodoroDraft(String(n));
   };
 
+  const parseDailyGoal = () => {
+    const raw = Number(dailyGoalDraft);
+    return Number.isFinite(raw) && raw >= 1 ? Math.max(1, Math.min(99, Math.round(raw))) : dailyGoal;
+  };
+
+  const commitDailyGoal = () => {
+    const n = parseDailyGoal();
+    setDailyGoal(n);
+    setDailyGoalDraft(String(n));
+  };
+
+  const stepDailyGoal = (delta: number) => {
+    const n = Math.max(1, Math.min(99, parseDailyGoal() + delta));
+    setDailyGoal(n);
+    setDailyGoalDraft(String(n));
+  };
+
+  const parseAmount = () => {
+    const raw = Number(amountDraft);
+    return Number.isFinite(raw) && raw >= 1 ? Math.max(1, Math.min(9999, Math.round(raw))) : amountPerCheckin;
+  };
+
+  const commitAmount = () => {
+    const n = parseAmount();
+    setAmountPerCheckin(n);
+    setAmountDraft(String(n));
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    // 输入框还没失焦就点创建时，以草稿为准
     const minutes = parsePomodoro();
+    const goalNum = parseDailyGoal();
+    const amtNum = parseAmount();
     setPomodoroMinutes(minutes);
+    setDailyGoal(goalNum);
+    setAmountPerCheckin(amtNum);
+    const normalizedFreq: Frequency =
+      frequency.type === 'weekdays'
+        ? { type: 'weekdays', days: normalizeWeekdays(frequency.days) }
+        : frequency;
     onSave({
       name: name.trim(),
       emoji,
       color,
-      frequency,
+      frequency: normalizedFreq,
+      targetWeekdays: normalizedFreq.type === 'weekdays' ? normalizedFreq.days : undefined,
+      timeOfDay,
       usePomodoro,
       pomodoroMinutes: minutes,
-      dailyGoal,
-      excludeHolidays: excludeRest,
-      excludeWeekends: excludeRest,
+      dailyGoal: goalNum,
+      // 英文模式下仅跳过周末，不套用中国法定节假日/补班日
+      excludeHolidays: normalizedFreq.type === 'daily' && !isEn ? excludeRest : false,
+      excludeWeekends: normalizedFreq.type === 'daily' ? excludeRest : false,
       unit: unit.trim(),
-      amountPerCheckin: Math.max(1, amountPerCheckin),
+      amountPerCheckin: amtNum,
       iconImage: iconImage || undefined,
       reminder: { enabled: reminderEnabled, time: reminderTime },
     });
@@ -139,27 +205,28 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
 
   const toggleReminder = async () => {
     const next = !reminderEnabled;
-    setReminderEnabled(next);
     if (next && isNativeApp()) {
       const ok = await requestNotificationPermission();
       if (!ok) {
-        showToast('通知权限没开，到点不会响；请到系统设置里允许通知');
+        setReminderEnabled(false);
+        showToast(t('habitForm.toastNotifyDenied'));
         return;
       }
       if (!(await getExactAlarmSetting())) {
-        showToast('还要允许「闹钟和提醒」，通知才能准点');
+        showToast(t('habitForm.toastExactAlarm'));
         openExactAlarmSettings();
       }
     }
+    setReminderEnabled(next);
   };
 
   const handleIconFile = async (file: File) => {
     setIconBusy(true);
     try {
       setIconImage(await fileToIconDataUrl(file));
-      showToast('图片已选好');
+      showToast(t('habitForm.toastIconSelected'));
     } catch (e: any) {
-      showToast(e?.message || '图片处理失败');
+      showToast(e?.message || t('habitForm.toastIconFailed'));
     } finally {
       setIconBusy(false);
     }
@@ -171,14 +238,16 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
         className="ht-sheet"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="text-xl font-bold text-[var(--text)] mb-6">{habit ? '编辑习惯' : '新建习惯'}</h2>
+        <h2 className="text-xl font-bold text-[var(--text)] mb-6">
+          {habit ? t('habitForm.editTitle') : t('habitForm.newTitle')}
+        </h2>
         <form onSubmit={handleSubmit} className="space-y-5" noValidate>
           <div>
-            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">名称</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">{t('habitForm.nameLabel')}</label>
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="例如：每天喝8杯水"
+              placeholder={t('habitForm.namePlaceholder')}
               className="ht-input"
               autoFocus
             />
@@ -186,8 +255,8 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
 
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="block text-sm font-medium text-[var(--text-2)]">图标</label>
-              <span className="text-[11px] text-[var(--muted)]">可用 emoji，也可以上传图片</span>
+              <label className="block text-sm font-medium text-[var(--text-2)]">{t('habitForm.iconLabel')}</label>
+              <span className="text-[11px] text-[var(--muted)]">{t('habitForm.iconHint')}</span>
             </div>
             <EmojiPicker value={emoji} onChange={(e) => { setEmoji(e); setIconImage(''); }} variant="habit" hideLabel />
             <input
@@ -204,9 +273,9 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
             <div className="flex items-center gap-2 mt-2.5">
               {iconImage ? (
                 <>
-                  <img src={iconImage} alt="习惯图标" className="w-10 h-10 rounded-xl object-cover border border-[var(--border-2)]" />
+                  <img src={iconImage} alt={t('habitForm.iconAlt')} className="w-10 h-10 rounded-xl object-cover border border-[var(--border-2)]" />
                   <button type="button" onClick={() => setIconImage('')} className="text-xs text-[var(--muted)] underline">
-                    移除图片
+                    {t('habitForm.removeImage')}
                   </button>
                 </>
               ) : (
@@ -216,14 +285,14 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
                   disabled={iconBusy}
                   className="px-3 py-1.5 rounded-xl border border-[var(--border-2)] bg-[var(--surface)] text-xs text-[var(--text)]"
                 >
-                  {iconBusy ? '处理中…' : '📷 上传图片'}
+                  {iconBusy ? t('common.processing') : t('habitForm.uploadImage')}
                 </button>
               )}
             </div>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">颜色</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">{t('habitForm.colorLabel')}</label>
             <div className="flex flex-wrap gap-2">
               {COLORS.map((c) => (
                 <button
@@ -234,7 +303,7 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
                     color === c ? 'ring-2 ring-offset-2 ring-gray-400 scale-110' : ''
                   }`}
                   style={{ background: c }}
-                  aria-label={`颜色 ${c}`}
+                  aria-label={t('habitForm.colorAria', { color: c })}
                 />
               ))}
             </div>
@@ -245,80 +314,112 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
             onChange={setFrequency}
             excludeRest={excludeRest}
             onExcludeRestChange={setExcludeRest}
+            weekStartsOn={weekStartsOn}
           />
+
+          {/* 早/中/晚时段分组 */}
+          <div>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">{t('habitForm.timeOfDayLabel')}</label>
+            <div className="grid grid-cols-4 gap-1.5">
+              {timeOfDayOptions.map((opt) => {
+                const active = timeOfDay === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setTimeOfDay(opt.key)}
+                    className={`py-2 px-1 rounded-xl text-[11px] font-medium border transition-colors flex flex-col items-center justify-center gap-0.5 ${
+                      active
+                        ? 'bg-[var(--accent)] border-[var(--accent)] text-white shadow-sm'
+                        : 'bg-[var(--surface)] border-[var(--border-2)] text-[var(--text-2)] hover:bg-[var(--surface-2)]'
+                    }`}
+                  >
+                    <span className="text-sm leading-none">{opt.icon}</span>
+                    <span className="truncate max-w-full leading-tight">{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           {/* Daily goal */}
           <div>
-            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">每日打卡次数</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">{t('habitForm.dailyGoalLabel')}</label>
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setDailyGoal((p) => Math.max(1, p - 1))}
+                onClick={() => stepDailyGoal(-1)}
                 className="w-8 h-8 rounded-lg bg-[var(--surface)] hover:bg-[var(--surface-2)]"
               >
                 -
               </button>
               <input
-                type="number"
-                value={dailyGoal}
-                onChange={(e) => setDailyGoal(Math.max(1, Math.min(99, Number(e.target.value))))}
+                type="text"
+                inputMode="numeric"
+                value={dailyGoalDraft}
+                onChange={(e) => setDailyGoalDraft(e.target.value.replace(/[^\d]/g, '').slice(0, 2))}
+                onBlur={commitDailyGoal}
                 className="ht-input !w-16 !text-center !py-1.5"
-                min={1}
-                max={99}
               />
               <button
                 type="button"
-                onClick={() => setDailyGoal((p) => Math.min(99, p + 1))}
+                onClick={() => stepDailyGoal(1)}
                 className="w-8 h-8 rounded-lg bg-[var(--surface)] hover:bg-[var(--surface-2)]"
               >
                 +
               </button>
-              <span className="text-xs text-[var(--muted)]">次/天</span>
+              <span className="text-xs text-[var(--muted)]">{t('habitForm.timesPerDay')}</span>
             </div>
           </div>
 
-          {/* 单位与每次量：对齐小程序 */}
+          {/* 单位与每次量 */}
           <div>
-            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">计量（可选）</label>
+            <label className="block text-sm font-medium text-[var(--text-2)] mb-2">{t('habitForm.unitSection')}</label>
             <div className="flex items-center gap-2">
               <input
                 value={unit}
                 onChange={(e) => setUnit(e.target.value)}
-                placeholder="单位，如 杯 / 页 / 公里"
-                maxLength={8}
+                placeholder={t('habitForm.unitPlaceholder')}
+                maxLength={10}
                 className="ht-input"
               />
               <input
-                type="number"
-                value={amountPerCheckin}
-                onChange={(e) => setAmountPerCheckin(Math.max(1, Math.min(9999, Number(e.target.value))))}
+                type="text"
+                inputMode="numeric"
+                value={amountDraft}
+                onChange={(e) => setAmountDraft(e.target.value.replace(/[^\d]/g, '').slice(0, 4))}
+                onBlur={commitAmount}
                 className="ht-input !w-20 !text-center"
-                min={1}
-                max={9999}
               />
-              <span className="text-xs text-[var(--muted)] shrink-0">/次</span>
+              <span className="text-xs text-[var(--muted)] shrink-0">{t('habitForm.perTime')}</span>
             </div>
             {unit.trim() && (
               <p className="text-[11px] text-[var(--muted)] mt-1">
-                每次打卡记 {Math.max(1, amountPerCheckin)}{unit.trim()}，目标 {dailyGoal * Math.max(1, amountPerCheckin)}{unit.trim()}
+                {t('habitForm.unitPreview', {
+                  per: parseAmount(),
+                  unit: unit.trim(),
+                  total: parseDailyGoal() * parseAmount(),
+                })}
               </p>
             )}
           </div>
 
-          {/* 每日提醒：真正落到系统通知 */}
+          {/* 每日提醒 */}
           <div className="bg-[var(--surface)] rounded-xl p-4">
             <div className="flex items-center gap-3">
               <div className="flex-1">
-                <span className="text-sm font-medium text-[var(--text)]">⏰ 每日提醒</span>
+                <span className="text-sm font-medium text-[var(--text)]">{t('habitForm.reminderTitle')}</span>
                 <p className="text-xs text-[var(--muted)] mt-0.5">
-                  {reminderEnabled ? `每天 ${reminderTime} 推送系统通知` : '到点提醒你打卡'}
+                  {reminderEnabled
+                    ? t('habitForm.reminderOnDesc', { time: reminderTime })
+                    : t('habitForm.reminderOffDesc')}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={toggleReminder}
                 className={`relative w-12 h-7 rounded-full shrink-0 transition-colors ${
-                  reminderEnabled ? 'bg-indigo-500' : 'bg-gray-300 dark:bg-gray-600'
+                  reminderEnabled ? 'bg-[var(--accent)]' : 'bg-gray-300 dark:bg-gray-600'
                 }`}
               >
                 <span
@@ -329,15 +430,15 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
               </button>
             </div>
             {reminderEnabled && (
-              <div className="flex items-center gap-2 mt-3">
-                <span className="text-xs text-[var(--muted)]">提醒时间</span>
+              <div className="flex items-center gap-2 mt-3 flex-wrap">
+                <span className="text-xs text-[var(--muted)]">{t('habitForm.reminderTimeLabel')}</span>
                 <input
                   type="time"
                   value={reminderTime}
                   onChange={(e) => setReminderTime(e.target.value)}
                   className="ht-input !w-auto !py-1.5"
                 />
-                <span className="text-[11px] text-[var(--muted)]">今天已打卡则跳过</span>
+                <span className="text-[11px] text-[var(--muted)]">{t('habitForm.reminderSkipToday')}</span>
               </div>
             )}
           </div>
@@ -346,14 +447,14 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
           <div className="bg-[var(--surface)] rounded-xl p-4">
             <div className="flex items-center gap-3 mb-3">
               <div className="flex-1">
-                <span className="text-sm font-medium text-[var(--text)]">🍅 番茄钟模式</span>
-                <p className="text-xs text-[var(--muted)] mt-0.5">打卡时自动开启专注计时和音乐</p>
+                <span className="text-sm font-medium text-[var(--text)]">{t('habitForm.pomoTitle')}</span>
+                <p className="text-xs text-[var(--muted)] mt-0.5">{t('habitForm.pomoDesc')}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setUsePomodoro(!usePomodoro)}
                 className={`relative w-12 h-7 rounded-full shrink-0 transition-colors ${
-                  usePomodoro ? 'bg-indigo-500' : 'bg-gray-300 dark:bg-gray-600'
+                  usePomodoro ? 'bg-[var(--accent)]' : 'bg-gray-300 dark:bg-gray-600'
                 }`}
               >
                 <span
@@ -366,7 +467,7 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
 
             {usePomodoro && (
               <div className="flex items-center gap-2">
-                <span className="text-xs text-[var(--muted)]">专注时长：</span>
+                <span className="text-xs text-[var(--muted)]">{t('habitForm.pomoDuration')}</span>
                 <button
                   type="button"
                   onClick={() => stepPomodoro(-5)}
@@ -375,15 +476,12 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
                   -
                 </button>
                 <input
-                  type="number"
+                  type="text"
                   inputMode="numeric"
                   value={pomodoroDraft}
                   onChange={(e) => setPomodoroDraft(e.target.value.replace(/[^\d]/g, '').slice(0, 3))}
                   onBlur={commitPomodoro}
                   className="ht-input !w-14 !text-center !py-1"
-                  min={5}
-                  max={120}
-                  step={1}
                 />
                 <button
                   type="button"
@@ -392,7 +490,7 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
                 >
                   +
                 </button>
-                <span className="text-xs text-[var(--muted)]">分钟</span>
+                <span className="text-xs text-[var(--muted)]">{t('common.minutes')}</span>
               </div>
             )}
           </div>
@@ -403,13 +501,13 @@ export default function HabitForm({ open, habit, onSave, onClose }: Props) {
               onClick={onClose}
               className="flex-1 px-4 py-2.5 rounded-xl bg-[var(--surface)] hover:bg-[var(--surface-2)] transition-colors"
             >
-              取消
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
-              className="flex-1 px-4 py-2.5 rounded-xl bg-indigo-500 text-white font-medium hover:bg-indigo-600 transition-colors"
+              className="flex-1 px-4 py-2.5 rounded-xl bg-[var(--accent)] text-white font-medium hover:opacity-90 transition-opacity"
             >
-              {habit ? '保存' : '创建'}
+              {habit ? t('common.save') : t('common.create')}
             </button>
           </div>
         </form>

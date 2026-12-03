@@ -2,17 +2,24 @@
 //
 // 与小程序提醒语义对齐：
 // - 习惯：每天 reminder.time 提醒；今天已完成则跳过今天的
-// - 目标：截止日前一天 20:00 提醒
-// - 倒数日：下一次发生日前一天 20:00 提醒（重复事件排未来几次）
-//
-// 通知排期是「幂等重排」：每次数据变化/回到前台，先取消自己的旧通知再重排。
-// 这样不需要维护复杂的增量状态，也不会出现重复通知。
+// - 目标：截止日前一天 20:00 提醒（戒除型目标进度使用 goalCurrentValue）
+// - 倒数日：下一次发生日前一天 20:00 提醒（完整支持农历重复与当天文案）
 
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
-import type { AppState, Countdown, Habit } from '../types';
-import { calcDays } from './countdown';
-import { isStatutoryHoliday, isWeekendRest } from './holidays';
+import type { AppLanguage, AppState, Countdown, Habit } from '../types';
+import { getCurrentLanguage, translate } from '../i18n';
+import {
+  calcDays,
+  nextLunarMonthlyDate,
+  nextLunarYearlyDate,
+  nextMonthlyDate,
+  nextYearlyDate,
+} from './countdown';
+import { diffDays, formatLocalDate, shiftDate, today as getToday } from './date';
+import { goalCurrentValue, goalUnit } from './goals';
+import { isHabitScheduledOnDate } from './habitSchedule';
+import { solarToLunar } from './lunar';
 
 export const REMINDER_CHANNEL_ID = 'reminders';
 const ID_START = 100_000;
@@ -41,70 +48,59 @@ function isNative(): boolean {
   return isNativeApp();
 }
 
-function pad(n: number): string {
-  return String(n).padStart(2, '0');
-}
-
-function localDateStr(d = new Date()): string {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-function parseLocalDate(dateStr: string): Date {
-  return new Date(`${dateStr}T00:00:00`);
-}
-
 function atTime(dateStr: string, time = '20:00'): Date {
   return new Date(`${dateStr}T${time}:00`);
 }
 
-function shiftDays(dateStr: string, days: number): string {
-  const d = parseLocalDate(dateStr);
-  d.setDate(d.getDate() + days);
-  return localDateStr(d);
-}
-
-/** dateStr 距今天还有几天（按本地日历日算，不受时分秒影响） */
-function daysUntil(dateStr: string): number {
-  const today = parseLocalDate(localDateStr());
-  const target = parseLocalDate(dateStr);
-  return Math.round((target.getTime() - today.getTime()) / 86_400_000);
-}
-
-function addMonths(date: Date, n: number): Date {
-  const day = date.getDate();
-  const d = new Date(date.getFullYear(), date.getMonth() + n, 1);
-  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-  d.setDate(Math.min(day, last));
-  return d;
-}
-
-function nextOccurrences(cd: Countdown, count: number): string[] {
+/** 导出供单测验证的倒数日未来发生日期计算（支持公历 & 农历重复） */
+export function nextCountdownOccurrences(
+  cd: Countdown,
+  count: number,
+  referenceToday?: string,
+): string[] {
+  const todayStr = referenceToday || getToday();
   const skip = { holidays: cd.skipHolidays, weekends: cd.skipWeekends };
-  const first = calcDays(cd.targetDate, cd.repeat, skip).nextDate;
+  const first = calcDays(cd.targetDate, cd.repeat, skip, cd.calendarType, todayStr).nextDate;
   if (!cd.repeat || cd.repeat === 'none') return [first];
 
   const out = [first];
-  let d = parseLocalDate(first);
-  for (let i = 1; i < count; i++) {
-    if (cd.repeat === 'weekly') {
-      d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7);
-    } else if (cd.repeat === 'monthly') {
-      d = addMonths(d, 1);
-    } else {
-      d = new Date(d.getFullYear() + 1, d.getMonth(), d.getDate());
+  const [, origMonth, origDay] = cd.targetDate.split('-').map(Number);
+  let lunarAnchor: { month: number; day: number } | null = null;
+  if (cd.calendarType === 'lunar') {
+    try {
+      const l = solarToLunar(cd.targetDate);
+      lunarAnchor = { month: l.month, day: l.day };
+    } catch {
+      lunarAnchor = null;
     }
-    out.push(localDateStr(d));
+  }
+
+  let cursor = first;
+  for (let i = 1; i < count; i++) {
+    const after = shiftDate(cursor, 1);
+    if (cd.repeat === 'weekly') {
+      cursor = shiftDate(cursor, 7);
+    } else if (cd.repeat === 'monthly') {
+      cursor = lunarAnchor
+        ? nextLunarMonthlyDate(after, lunarAnchor.day)
+        : nextMonthlyDate(after, origDay);
+    } else {
+      cursor = lunarAnchor
+        ? nextLunarYearlyDate(after, lunarAnchor.month, lunarAnchor.day)
+        : nextYearlyDate(after, origMonth, origDay);
+    }
+    out.push(cursor);
   }
   return out;
 }
 
-export async function ensureReminderChannel(): Promise<void> {
+export async function ensureReminderChannel(lang: AppLanguage = getCurrentLanguage()): Promise<void> {
   if (!isNative()) return;
   try {
     await LocalNotifications.createChannel({
       id: REMINDER_CHANNEL_ID,
-      name: '打卡提醒',
-      description: '习惯、目标、倒数日提醒',
+      name: translate('notify.channelName', undefined, lang),
+      description: translate('notify.channelDesc', undefined, lang),
       importance: 4,
       visibility: 1,
       sound: 'reminder.wav',
@@ -145,7 +141,7 @@ export async function requestNotificationPermission(): Promise<boolean> {
 export async function getExactAlarmSetting(): Promise<boolean> {
   if (!isNative()) return true;
   try {
-    const status: any = await LocalNotifications.checkExactNotificationSetting();
+    const status: { exact_alarm?: string } = await LocalNotifications.checkExactNotificationSetting();
     return status?.exact_alarm === 'granted';
   } catch {
     return true;
@@ -161,41 +157,44 @@ export async function openExactAlarmSettings(): Promise<void> {
   }
 }
 
-function habitBody(habit: Habit): string {
+function habitBody(habit: Habit, lang: AppLanguage = getCurrentLanguage()): string {
   const goal = habit.dailyGoal ?? 1;
   if (habit.unit) {
     const per = habit.amountPerCheckin ?? 1;
-    return `今天还没打卡：目标 ${goal * per}${habit.unit}`;
+    return translate('notify.habitUnitBody', { target: goal * per, unit: habit.unit }, lang);
   }
-  return goal > 1 ? `今天还没打卡：还差 ${goal} 次` : '今天还没打卡，去完成吧';
+  return goal > 1
+    ? translate('notify.habitMultiBody', { goal }, lang)
+    : translate('notify.habitSingleBody', undefined, lang);
 }
 
 function buildHabitNotifications(
   state: AppState,
   isDone: (habit: Habit, date: string) => boolean,
   nextId: () => number,
+  todayStr: string,
+  now: number,
+  lang: AppLanguage = getCurrentLanguage(),
 ): any[] {
   const out: any[] = [];
-  const today = localDateStr();
-  const now = Date.now();
 
   for (const habit of state.habits) {
     if (habit.archived || !habit.reminder?.enabled) continue;
     const time = habit.reminder.time || '20:00';
 
     for (let i = 0; i < HABIT_DAYS; i++) {
-      const dateStr = shiftDays(today, i);
-      if (habit.excludeHolidays && isStatutoryHoliday(dateStr)) continue;
-      if (habit.excludeWeekends && isWeekendRest(dateStr)) continue;
+      const dateStr = shiftDate(todayStr, i);
+      if (!isHabitScheduledOnDate(habit, dateStr)) continue;
       if (i === 0 && isDone(habit, dateStr)) continue;
 
       const at = atTime(dateStr, time);
       if (at.getTime() <= now) continue;
+      const body = habitBody(habit, lang);
       out.push({
         id: nextId(),
         title: `⏰ ${habit.name}`,
-        body: habitBody(habit),
-        largeBody: habitBody(habit),
+        body,
+        largeBody: body,
         channelId: REMINDER_CHANNEL_ID,
         smallIcon: 'ic_stat_reminder',
         iconColor: '#6366f1',
@@ -208,26 +207,31 @@ function buildHabitNotifications(
   return out;
 }
 
-function buildGoalNotifications(state: AppState, nextId: () => number): any[] {
+export function buildGoalNotifications(
+  state: AppState,
+  nextId: () => number,
+  todayStr = getToday(),
+  now = Date.now(),
+  lang: AppLanguage = getCurrentLanguage(),
+): any[] {
   const out: any[] = [];
-  const today = localDateStr();
-  const now = Date.now();
 
   for (const goal of state.goals) {
     if (!goal.remindEnabled || goal.status !== 'active' || !goal.endDate) continue;
-    const notifyDate = shiftDays(goal.endDate, -1);
+    const notifyDate = shiftDate(goal.endDate, -1);
     let at = atTime(notifyDate, '20:00');
     if (at.getTime() <= now) {
-      // 截止日就是今天（或提醒点已过）→ 1 分钟后补一条，和小程序一致
-      if (goal.endDate < today) continue;
+      if (goal.endDate < todayStr) continue;
       at = new Date(now + 60_000);
     }
-    const when = goal.endDate === today ? '今天' : '明天';
-    const unit = goal.unit ? ` ${goal.unit}` : '';
+    const curVal = goalCurrentValue(goal, todayStr);
+    const u = goalUnit(goal, lang);
+    const unit = u ? ` ${u}` : '';
+    const bodyKey = goal.endDate === todayStr ? 'notify.goalBodyToday' : 'notify.goalBodyTomorrow';
     out.push({
       id: nextId(),
       title: `🎯 ${goal.name}`,
-      body: `目标${when}截止，进度 ${goal.currentValue}/${goal.targetValue}${unit}`,
+      body: translate(bodyKey, { cur: curVal, target: goal.targetValue, unit }, lang),
       channelId: REMINDER_CHANNEL_ID,
       smallIcon: 'ic_stat_reminder',
       iconColor: '#6366f1',
@@ -239,29 +243,51 @@ function buildGoalNotifications(state: AppState, nextId: () => number): any[] {
   return out;
 }
 
-function buildCountdownNotifications(state: AppState, nextId: () => number): any[] {
+export function buildCountdownNotifications(
+  state: AppState,
+  nextId: () => number,
+  todayStr = getToday(),
+  now = Date.now(),
+  lang: AppLanguage = getCurrentLanguage(),
+): any[] {
   const out: any[] = [];
-  const today = localDateStr();
-  const now = Date.now();
 
   for (const cd of state.countdowns) {
     if (!cd.remindEnabled || !cd.targetDate) continue;
-    const occurrences = nextOccurrences(cd, cd.repeat && cd.repeat !== 'none' ? COUNTDOWN_OCCURRENCES : 1);
+    const occurrences = nextCountdownOccurrences(
+      cd,
+      cd.repeat && cd.repeat !== 'none' ? COUNTDOWN_OCCURRENCES : 1,
+      todayStr,
+    );
 
     occurrences.forEach((dateStr, index) => {
-      const notifyDate = shiftDays(dateStr, -1);
+      const notifyDate = shiftDate(dateStr, -1);
       let at = atTime(notifyDate, '20:00');
       if (at.getTime() <= now) {
-        if (dateStr < today) return;
+        if (dateStr < todayStr) return;
         at = new Date(now + 60_000 + index * 1000);
       }
-      const when = dateStr === today
-        ? '就是今天'
-        : `还有 ${daysUntil(dateStr)} 天`;
+      // 按通知真正触发当天的日期计算剩余天数，避免提前排期时文案显示"还有 19 天 / 1000 天"
+      const fireDate = formatLocalDate(at);
+      const daysAtFire = diffDays(fireDate, dateStr);
+      const when = daysAtFire <= 0
+        ? translate('notify.cdWhenToday', undefined, lang)
+        : daysAtFire === 1
+          ? translate('notify.cdWhenTomorrow', undefined, lang)
+          : translate('notify.cdWhenDays', { days: daysAtFire }, lang);
+      const oneShotBody =
+        daysAtFire <= 0
+          ? translate('notify.cdOneShotToday', { name: cd.name }, lang)
+          : daysAtFire === 1
+            ? translate('notify.cdOneShotTomorrow', { name: cd.name }, lang)
+            : translate('notify.cdOneShotDays', { days: daysAtFire, name: cd.name }, lang);
       out.push({
         id: nextId(),
         title: `📅 ${cd.name}`,
-        body: cd.repeat && cd.repeat !== 'none' ? `下一次：${dateStr}（${when}）` : `明天就是${cd.name}`,
+        body:
+          cd.repeat && cd.repeat !== 'none'
+            ? translate('notify.cdRepeatBody', { date: dateStr, when }, lang)
+            : oneShotBody,
         channelId: REMINDER_CHANNEL_ID,
         smallIcon: 'ic_stat_reminder',
         iconColor: '#6366f1',
@@ -313,10 +339,12 @@ export async function syncReminders(
 
   let counter = ID_START;
   const nextId = () => counter++;
+  const todayStr = getToday();
+  const now = Date.now();
   const notifications = [
-    ...buildHabitNotifications(state, isDone, nextId),
-    ...buildGoalNotifications(state, nextId),
-    ...buildCountdownNotifications(state, nextId),
+    ...buildHabitNotifications(state, isDone, nextId, todayStr, now),
+    ...buildGoalNotifications(state, nextId, todayStr, now),
+    ...buildCountdownNotifications(state, nextId, todayStr, now),
   ].sort((a, b) => a.schedule.at.getTime() - b.schedule.at.getTime());
 
   await cancelOurPending();
