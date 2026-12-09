@@ -2,10 +2,13 @@ import { useState, useEffect, useRef } from 'react';
 import { APP_EDITION } from '../config/app';
 import { useI18n } from '../i18n';
 import {
+  ALL_BUILTIN_TRACKS,
   startSoundscape, stopSoundscape,
   saveTrack, loadTrack, playTrack,
   getPlayingState, getSoundscapeType,
   getPickerTracksForEdition,
+  subscribeAudioState,
+  unlockAudio,
   type SoundscapeType,
 } from '../utils/audio';
 import { showToast } from '../utils/toast';
@@ -28,7 +31,7 @@ const UPLOAD_SLOTS: { id: string; type: SoundscapeType; label: string }[] = [
   { id: '7', type: 'slot7', label: 'music.8' },
 ];
 
-export default function MusicPicker() {
+export default function MusicPicker({ isBreak = false }: { isBreak?: boolean }) {
   const { t, isEn } = useI18n();
   const [active, setActive] = useState<SoundscapeType>(getSoundscapeType());
   const [playing, setPlaying] = useState(getPlayingState());
@@ -39,6 +42,8 @@ export default function MusicPicker() {
   });
   const fileRef = useRef<HTMLInputElement>(null);
   const pendingId = useRef<string>('');
+  const isBreakRef = useRef(isBreak);
+  isBreakRef.current = isBreak;
 
   // 按版本构建过滤曲库（CN 保留全部现有曲目；EN 仅 7 首自然白噪音）
   const fixedItems: MusicItem[] = getPickerTracksForEdition(APP_EDITION).map((tr) => ({
@@ -62,55 +67,67 @@ export default function MusicPicker() {
     return () => { alive = false; };
   }, []);
 
-  // 自动恢复上次播放的本地音乐
+  // 自动恢复上次播放的本地音乐（仅在专注阶段且当前尚未播放任何音轨时，避免顶掉休息音乐）
   useEffect(() => {
+    if (isBreakRef.current || getPlayingState()) return;
     const saved = localStorage.getItem('habit-music-active');
     if (!saved) return;
+    let alive = true;
     loadTrack(saved).then(record => {
+      if (!alive || isBreakRef.current || getPlayingState()) return;
       if (!record) {
         localStorage.removeItem('habit-music-active');
         return;
       }
-      playTrack(saved, record.name, record.blob);
+      playTrack(saved, record.name, record.blob, { rememberForFocus: true });
       setNames(prev => ({ ...prev, [saved]: record.name }));
       setActive(getSoundscapeType());
       setPlaying(getPlayingState());
       setPlayingSlotId(saved);
     });
+    return () => { alive = false; };
   }, []);
 
-  // 外部停止（比如休息结束）时同步 UI
+  // 订阅音频引擎状态变化 + 保底同步（专注→休息自动切曲、休息结束停音时即时刷新 UI）
   useEffect(() => {
-    const i = setInterval(() => {
+    const sync = () => {
       const isPlaying = getPlayingState();
+      const type = getSoundscapeType();
       setPlaying(isPlaying);
-      setActive(getSoundscapeType());
-      if (!isPlaying) setPlayingSlotId('');
-    }, 500);
-    return () => clearInterval(i);
+      setActive(type);
+      setPlayingSlotId(isPlaying && type.startsWith('slot') ? type.slice(4) : '');
+    };
+    const unsubscribe = subscribeAudioState(sync);
+    const i = setInterval(sync, 500);
+    return () => {
+      unsubscribe();
+      clearInterval(i);
+    };
   }, []);
 
   const stopAll = () => {
-    stopSoundscape();
+    stopSoundscape({ clearFocusSelection: !isBreak });
     setPlaying(false);
     setActive('none');
     setPlayingSlotId('');
-    localStorage.removeItem('habit-music-active');
+    if (!isBreak) localStorage.removeItem('habit-music-active');
   };
 
   const toggleFixed = (type: SoundscapeType) => {
+    unlockAudio();
     if (active === type && playing) {
       stopAll();
       return;
     }
-    startSoundscape(type);
+    startSoundscape(type, { rememberForFocus: !isBreak });
     setPlaying(getPlayingState());
     setActive(getSoundscapeType());
     setPlayingSlotId('');
-    localStorage.removeItem('habit-music-active');
+    if (!isBreak) localStorage.removeItem('habit-music-active');
   };
 
   const handleLocal = async (slotId: string) => {
+    unlockAudio();
     const slot = UPLOAD_SLOTS.find(s => s.id === slotId);
     if (!slot) return;
     if (active === slot.type && playing) {
@@ -126,11 +143,11 @@ export default function MusicPicker() {
       });
       return;
     }
-    playTrack(slotId, record.name, record.blob);
+    playTrack(slotId, record.name, record.blob, { rememberForFocus: !isBreak });
     setActive(slot.type);
     setPlaying(true);
     setPlayingSlotId(slotId);
-    localStorage.setItem('habit-music-active', slotId);
+    if (!isBreak) localStorage.setItem('habit-music-active', slotId);
   };
 
   const replaceTrack = (slotId: string) => {
@@ -196,7 +213,10 @@ export default function MusicPicker() {
   const countLabel = localCount > MAX_LOCAL
     ? t('music.localCountOver', { count: localCount })
     : t('music.localCount', { count: localCount, max: MAX_LOCAL });
-  const activeLabel = playing ? tracks.find(tr => tr.type === active)?.label || '' : '';
+  const activeBuiltinFallback = ALL_BUILTIN_TRACKS.find(tr => tr.type === active);
+  const activeLabel = playing
+    ? tracks.find(tr => tr.type === active)?.label || (activeBuiltinFallback ? t(activeBuiltinFallback.labelKey) : '')
+    : '';
 
   const trackButton = (track: Track) => {
     const isActive = active === track.type && playing;

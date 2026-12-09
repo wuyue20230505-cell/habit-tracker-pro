@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useApp } from '../context/AppContext';
+import { resolveWeekStartsOn } from '../config/app';
 import { useI18n } from '../i18n';
 import {
   fetchLeaderboard,
@@ -121,7 +123,9 @@ function LeaderboardRow({
 // ── 页面主体 ──────────────────────────────────
 export default function LeaderboardPage() {
   const { user } = useAuth();
-  const { t } = useI18n();
+  const { state } = useApp();
+  const { t, lang } = useI18n();
+  const weekStartsOn = resolveWeekStartsOn(state.settings?.weekStartsOn, lang);
   const [rankBy, setRankBy] = useState<RankBy>('daily_pomodoro');
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -135,10 +139,10 @@ export default function LeaderboardPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const data = await fetchLeaderboard(rankBy);
+    const data = await fetchLeaderboard(rankBy, 50, weekStartsOn);
     setEntries(data);
     setLoading(false);
-  }, [rankBy]);
+  }, [rankBy, weekStartsOn]);
 
   useEffect(() => {
     load();

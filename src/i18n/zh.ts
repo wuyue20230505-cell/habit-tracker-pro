@@ -493,6 +493,8 @@ export const zh = {
   'goalDetail.deleteBtn': '删除目标',
   'goalDetail.eventsQuotaTitle': '次数记录（{count}）',
   'goalDetail.eventsStreakTitle': '破戒记录（{count}）',
+  'goalDetail.eventsProgressTitle': '推进记录（{count}）',
+  'goalDetail.progressNotePlaceholder': '备注 / 书名（选填）',
   'goalDetail.eventDateLabel': '日期',
   'goalDetail.eventDatePickerTitle': '记录日期',
   'goalDetail.eventNoteLabel': '备注（可选）',
@@ -506,7 +508,9 @@ export const zh = {
   'goalDetail.confirmDeleteMsg': '确定删除「{name}」吗？不可恢复。',
   'goalDetail.confirmDeleteEventQuota': '删除次数记录',
   'goalDetail.confirmDeleteEventStreak': '删除破戒记录',
+  'goalDetail.confirmDeleteEventProgress': '删除推进记录',
   'goalDetail.confirmDeleteEventMsg': '确定删除 {date} 这条记录吗？',
+  'goalDetail.confirmDeleteProgressMsg': '确定删除 {date}（+{delta}）这条推进记录吗？当前进度会相应扣减。',
 
   'goalComplete.title': '🎉 目标达成！',
   'goalComplete.progress': '完成进度',

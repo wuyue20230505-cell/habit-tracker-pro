@@ -1,5 +1,5 @@
 import { getSupabase } from '../lib/supabase';
-import type { Habit, Checkin } from '../types';
+import type { Habit, Checkin, WeekStartDay } from '../types';
 import { translate } from '../i18n';
 import { diffDays, formatLocalDate, getWeekStart, shiftDate, today } from './date';
 
@@ -62,9 +62,9 @@ function thisDayCount(checkins: Checkin[]): number {
   return checkins.filter((c) => !c.skipped && c.date === todayStr).length;
 }
 
-function thisWeekCount(checkins: Checkin[]): number {
-  const mondayStr = formatLocalDate(getWeekStart(new Date()));
-  return checkins.filter((c) => !c.skipped && c.date >= mondayStr).length;
+function thisWeekCount(checkins: Checkin[], weekStartsOn: WeekStartDay = 'monday'): number {
+  const weekStartStr = formatLocalDate(getWeekStart(new Date(), weekStartsOn));
+  return checkins.filter((c) => !c.skipped && c.date >= weekStartStr).length;
 }
 
 function thisMonthCount(checkins: Checkin[]): number {
@@ -89,6 +89,7 @@ export async function syncToLeaderboard(
   checkins: Checkin[],
   pomodoroRecords: { date: string; minutes: number }[],
   displayName?: string,
+  weekStartsOn: WeekStartDay = 'monday',
 ) {
   const supabase = getSupabase();
   if (!supabase) return;
@@ -114,7 +115,7 @@ export async function syncToLeaderboard(
 
   // 专注时长统计
   const todayStr = today();
-  const weekStart = formatLocalDate(getWeekStart(new Date()));
+  const weekStart = formatLocalDate(getWeekStart(new Date(), weekStartsOn));
   const monthStart = todayStr.slice(0, 7);
   const totalPomodoro = pomodoroRecords.reduce((s, r) => s + r.minutes, 0);
   const dailyPomodoro = pomodoroRecords.filter((r) => r.date === todayStr).reduce((s, r) => s + r.minutes, 0);
@@ -130,7 +131,7 @@ export async function syncToLeaderboard(
     daily_checkins: thisDayCount(realCheckins),
     current_streak: newStreak,
     longest_streak: newLongest,
-    weekly_checkins: thisWeekCount(realCheckins),
+    weekly_checkins: thisWeekCount(realCheckins, weekStartsOn),
     month_checkins: thisMonthCount(realCheckins),
     habit_count: habits.filter((h) => !h.archived).length,
     total_pomodoro: totalPomodoro,
@@ -173,15 +174,28 @@ export type LeaderboardEntry = {
 
 export type RankBy = 'daily_pomodoro' | 'weekly_pomodoro' | 'monthly_pomodoro' | 'total_pomodoro';
 
-function getPeriodStart(rankBy: RankBy): string | null {
-  const now = new Date();
+/**
+ * 计算本地当日 / 本周 / 本月起始 00:00:00 对应的完整 ISO UTC 时间戳，
+ * 避免直接传本地 YYYY-MM-DD 给 TIMESTAMPTZ 列导致 UTC+8 凌晨 00:00–08:00 跨时区漏榜。
+ */
+export function getPeriodStart(
+  rankBy: RankBy,
+  weekStartsOn: WeekStartDay = 'monday',
+  now: Date = new Date(),
+): string | null {
   switch (rankBy) {
-    case 'daily_pomodoro':
-      return today();
-    case 'weekly_pomodoro':
-      return formatLocalDate(getWeekStart(now));
-    case 'monthly_pomodoro':
-      return today().slice(0, 7) + '-01';
+    case 'daily_pomodoro': {
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+      return start.toISOString();
+    }
+    case 'weekly_pomodoro': {
+      const start = getWeekStart(now, weekStartsOn);
+      return start.toISOString();
+    }
+    case 'monthly_pomodoro': {
+      const start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+      return start.toISOString();
+    }
     default:
       return null;
   }
@@ -190,13 +204,14 @@ function getPeriodStart(rankBy: RankBy): string | null {
 export async function fetchLeaderboard(
   rankBy: RankBy = 'daily_pomodoro',
   limit = 50,
+  weekStartsOn: WeekStartDay = 'monday',
 ): Promise<LeaderboardEntry[]> {
   const supabase = getSupabase();
   if (!supabase) return [];
 
   let query = supabase.from('leaderboard').select('*');
 
-  const periodStart = getPeriodStart(rankBy);
+  const periodStart = getPeriodStart(rankBy, weekStartsOn);
   if (periodStart) {
     query = query.gte('updated_at', periodStart);
   }
@@ -212,7 +227,10 @@ export async function fetchLeaderboard(
   return data as LeaderboardEntry[];
 }
 
-export async function fetchMyRank(rankBy: RankBy): Promise<number | null> {
+export async function fetchMyRank(
+  rankBy: RankBy,
+  weekStartsOn: WeekStartDay = 'monday',
+): Promise<number | null> {
   const supabase = getSupabase();
   if (!supabase) return null;
   const { data: { session } } = await supabase.auth.getSession();
@@ -221,7 +239,7 @@ export async function fetchMyRank(rankBy: RankBy): Promise<number | null> {
 
   let query = supabase.from('leaderboard').select('user_id');
 
-  const periodStart = getPeriodStart(rankBy);
+  const periodStart = getPeriodStart(rankBy, weekStartsOn);
   if (periodStart) {
     query = query.gte('updated_at', periodStart);
   }

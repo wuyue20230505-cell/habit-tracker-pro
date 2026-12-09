@@ -98,11 +98,12 @@ export type GoalCategory = CanonicalGoalCategory | LegacyGoalCategory;
 /** 目标模式（与小程序一致，缺省按 build 处理） */
 export type GoalMode = 'build' | 'quit-streak' | 'quit-quota';
 
-/** 戒除型事件：连续型=破戒，限额型=超限。同一天最多一条 */
+/** 目标事件：戒除型（破戒/超限，同日最多一条）；养成型（推进记录，含增量 delta 与可选备注） */
 export interface GoalEvent {
   id: string;
   date: string;      // YYYY-MM-DD，本地日期
-  note?: string;     // 诱因 / 场景，可选
+  delta?: number;    // 养成型：本次实际推进量
+  note?: string;     // 诱因 / 场景 / 书名备注，可选
 }
 
 export interface Goal {
@@ -206,12 +207,13 @@ export type AppAction =
   | { type: 'STOP_POMODORO' }
   | { type: 'PAUSE_POMODORO' }
   | { type: 'RESUME_POMODORO' }
-  | { type: 'START_BREAK' }
+  | { type: 'START_BREAK'; payload?: { phaseStartedAt?: number } }
   | { type: 'INCREMENT_CYCLE' }
   | { type: 'ADD_POMODORO_RECORD'; payload: PomodoroRecord }
   | { type: 'ADD_GOAL'; payload: Goal }
   | { type: 'UPDATE_GOAL'; payload: Goal }
-  | { type: 'INCREMENT_GOAL'; payload: { id: string; delta: number } }
+  | { type: 'INCREMENT_GOAL'; payload: { id: string; delta: number; note?: string; date?: string } }
+  | { type: 'REMOVE_GOAL_PROGRESS_EVENT'; payload: { id: string; eventId: string } }
   | { type: 'DELETE_GOAL'; payload: string }
   | { type: 'ADD_COUNTDOWN'; payload: Countdown }
   | { type: 'UPDATE_COUNTDOWN'; payload: Countdown }

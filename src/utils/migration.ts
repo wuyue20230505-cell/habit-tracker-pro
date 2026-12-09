@@ -250,9 +250,12 @@ function normalizeGoalEvent(v: unknown, idx: number): GoalEvent | null {
   if (!isObj(v)) return null;
   const date = str(v.date);
   if (!date) return null;
+  const rawDelta = v.delta !== undefined && v.delta !== null ? num(v.delta, Number.NaN) : Number.NaN;
+  const delta = Number.isFinite(rawDelta) && rawDelta > 0 ? rawDelta : undefined;
   return {
-    id: str(v.id).trim() || stableUuid(`goal-event:${idx}:${date}:${str(v.note)}`),
+    id: str(v.id).trim() || stableUuid(`goal-event:${idx}:${date}:${delta ?? ''}:${str(v.note)}`),
     date,
+    ...(delta !== undefined ? { delta } : {}),
     ...(str(v.note) ? { note: str(v.note) } : {}),
   };
 }

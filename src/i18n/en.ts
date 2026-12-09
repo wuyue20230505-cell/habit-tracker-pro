@@ -495,6 +495,8 @@ export const en: Record<TranslationKey, string> = {
   'goalDetail.deleteBtn': 'Delete Goal',
   'goalDetail.eventsQuotaTitle': 'Logged Occurrences ({count})',
   'goalDetail.eventsStreakTitle': 'Relapse Log ({count})',
+  'goalDetail.eventsProgressTitle': 'Progress Log ({count})',
+  'goalDetail.progressNotePlaceholder': 'Note / book title (optional)',
   'goalDetail.eventDateLabel': 'Date',
   'goalDetail.eventDatePickerTitle': 'Log Date',
   'goalDetail.eventNoteLabel': 'Note (Optional)',
@@ -508,7 +510,9 @@ export const en: Record<TranslationKey, string> = {
   'goalDetail.confirmDeleteMsg': 'Delete "{name}" permanently? This cannot be undone.',
   'goalDetail.confirmDeleteEventQuota': 'Delete Entry',
   'goalDetail.confirmDeleteEventStreak': 'Delete Relapse Entry',
+  'goalDetail.confirmDeleteEventProgress': 'Delete Progress Entry',
   'goalDetail.confirmDeleteEventMsg': 'Delete the record from {date}?',
+  'goalDetail.confirmDeleteProgressMsg': 'Delete the +{delta} progress entry from {date}? Your progress will be deducted accordingly.',
 
   'goalComplete.title': '🎉 Goal Achieved!',
   'goalComplete.progress': 'Progress',

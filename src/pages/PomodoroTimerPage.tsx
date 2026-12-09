@@ -1,17 +1,20 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { App as CapacitorApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import { useApp } from '../context/AppContext';
 import { APP_EDITION } from '../config/app';
 import { useI18n } from '../i18n';
 import { useWakeLock } from '../hooks/useWakeLock';
 import {
-  getDefaultBreakSoundscape,
-  getPlayingState,
+  pauseSoundscape,
   playBreakEndSound,
   playDingSound,
-  setVolume,
-  startSoundscape,
+  resolvePomodoroPhaseTransition,
+  resumeSoundscape,
   stopSoundscape,
+  transitionPomodoroAudio,
+  unlockAudio,
 } from '../utils/audio';
 import { showToast } from '../utils/toast';
 import MusicPicker from '../components/MusicPicker';
@@ -93,15 +96,17 @@ export default function PomodoroTimerPage() {
     const tick = () => {
       const p = pomoRef.current;
       if (!p || p.pausedAt) return;
-      const remaining = calcRemaining(Date.now());
+      const nowMs = Date.now();
+      const remaining = calcRemaining(nowMs);
       setTimeLeft(remaining);
-      if (remaining <= 0) {
+      const resolution = resolvePomodoroPhaseTransition(p, nowMs);
+      if (resolution.outcome !== 'stay') {
         if (intervalRef.current) clearInterval(intervalRef.current);
         setIsRunning(false);
         const key = `${p.phaseStartedAt}-${p.isBreak ? 'b' : 'w'}`;
         if (firedKeyRef.current === key) return;
         firedKeyRef.current = key;
-        if (!p.isBreak) {
+        if (resolution.completedWork) {
           if (!p.goalId && p.habitId !== 'free-focus') {
             addCheckin(p.habitId, p.date);
           }
@@ -111,14 +116,20 @@ export default function PomodoroTimerPage() {
             p.date,
             { mode: 'pomodoro' },
           );
+        }
+        if (resolution.outcome === 'enter-break') {
           playDingSound();
-          startBreak();
-          // 不强行劫持用户正在播放的背景音乐；仅在无背景音时按版本播放默认休息音轨（CN: mariage, EN: weapp-bird）
-          if (!getPlayingState()) {
-            startSoundscape(getDefaultBreakSoundscape(APP_EDITION));
-          }
+          startBreak(resolution.breakStartedAt);
+          transitionPomodoroAudio('focus', 'break', { edition: APP_EDITION });
+        } else if (resolution.outcome === 'finish-all') {
+          // 锁屏/后台太久，连休息阶段也已一并结束：干净停音并切到完成态，预标记休息阶段 key 防止二次播报提示音
+          const breakStartAt = p.phaseStartedAt + p.workMinutes * 60_000;
+          firedKeyRef.current = `${breakStartAt}-b`;
+          transitionPomodoroAudio('focus', 'stopped', { edition: APP_EDITION });
+          playDingSound();
+          startBreak(breakStartAt);
         } else {
-          stopSoundscape();
+          transitionPomodoroAudio('break', 'stopped', { edition: APP_EDITION });
           playBreakEndSound();
         }
       }
@@ -128,16 +139,34 @@ export default function PomodoroTimerPage() {
     tick();
     const id = window.setInterval(tick, 500);
     intervalRef.current = id;
-    return () => clearInterval(id);
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') tick();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    let capHandle: { remove: () => void } | undefined;
+    if (Capacitor.isNativePlatform()) {
+      CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+        if (isActive) tick();
+      }).then((h) => { capHandle = h; }).catch(() => {});
+    }
+
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisibility);
+      capHandle?.remove();
+    };
   }, [activePomodoro?.phaseStartedAt, activePomodoro?.isBreak, activePomodoro?.pausedAt, activePomodoro?.mode]);
 
   const handlePause = () => {
+    unlockAudio();
     if (isPaused) {
       resumePomodoro();
-      setVolume(0.8);
+      resumeSoundscape();
     } else {
       pausePomodoro();
-      setVolume(0);
+      pauseSoundscape();
     }
   };
 
@@ -328,7 +357,7 @@ export default function PomodoroTimerPage() {
         )}
 
         <div className="mt-6 w-full max-w-sm relative z-10">
-          <MusicPicker />
+          <MusicPicker isBreak={activePomodoro.isBreak} />
         </div>
       </div>
     </div>

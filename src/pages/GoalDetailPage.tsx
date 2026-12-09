@@ -47,6 +47,7 @@ export default function GoalDetailPage() {
     incrementGoal,
     addGoalEvent,
     removeGoalEvent,
+    removeGoalProgressEvent,
     refreshGoals,
     deleteGoal,
     startGoalPomodoro,
@@ -59,6 +60,7 @@ export default function GoalDetailPage() {
   const [showEdit, setShowEdit] = useState(false);
   const [showComplete, setShowComplete] = useState(false);
   const [delta, setDelta] = useState(1);
+  const [progressNote, setProgressNote] = useState('');
   const [previewing, setPreviewing] = useState(false);
   const [confirmType, setConfirmType] = useState<'complete' | 'abandon' | 'delete' | null>(null);
   const [showEventSheet, setShowEventSheet] = useState(false);
@@ -87,6 +89,7 @@ export default function GoalDetailPage() {
   useEffect(() => {
     setPreviewing(false);
     setDelta(1);
+    setProgressNote('');
     refreshGoals();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
@@ -128,9 +131,10 @@ export default function GoalDetailPage() {
 
   const handleIncrement = () => {
     if (delta < 1) return;
-    const completed = incrementGoal(goal.id, delta);
+    const completed = incrementGoal(goal.id, delta, progressNote);
     setPreviewing(false);
     setDelta(1);
+    setProgressNote('');
     if (completed) {
       vibrateIfEnabled(50);
       setShowComplete(true);
@@ -158,7 +162,11 @@ export default function GoalDetailPage() {
 
   const handleRemoveEvent = () => {
     if (!deletingEvent) return;
-    removeGoalEvent(goal.id, deletingEvent.id);
+    if (!isQuit) {
+      removeGoalProgressEvent(goal.id, deletingEvent.id);
+    } else {
+      removeGoalEvent(goal.id, deletingEvent.id);
+    }
     setDeletingEvent(null);
   };
 
@@ -401,9 +409,9 @@ export default function GoalDetailPage() {
         {/* 操作按钮区 */}
         {goal.status === 'active' && (
           <div className="space-y-3">
-            {/* 养成型：手动累加 */}
+            {/* 养成型：手动累加 + 选填备注 */}
             {!isQuit && (
-              <div className="ht-card p-4">
+              <div className="ht-card p-4 space-y-2.5">
                 <div className="flex items-center gap-3">
                   <button
                     onClick={() => { setDelta((d) => Math.max(1, d - 1)); setPreviewing(true); }}
@@ -425,6 +433,17 @@ export default function GoalDetailPage() {
                     {t('common.confirm')}
                   </button>
                 </div>
+                <input
+                  type="text"
+                  value={progressNote}
+                  onChange={(e) => setProgressNote(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleIncrement();
+                  }}
+                  placeholder={t('goalDetail.progressNotePlaceholder')}
+                  maxLength={60}
+                  className="ht-input !py-2 !text-xs"
+                />
               </div>
             )}
 
@@ -509,6 +528,41 @@ export default function GoalDetailPage() {
             >
               {t('goalDetail.deleteBtn')}
             </button>
+          </div>
+        )}
+
+        {/* 推进记录（养成型，含已完成状态下展示并支持删除撤回） */}
+        {!isQuit && events.length > 0 && (
+          <div className="mt-4 ht-card p-4">
+            <h3 className="text-sm font-semibold text-[var(--text)] mb-3">
+              {t('goalDetail.eventsProgressTitle', { count: events.length })}
+            </h3>
+            <div className="space-y-2">
+              {events.map((ev) => (
+                <div key={ev.id} className="flex items-center gap-2.5 text-sm">
+                  <span className="text-[var(--muted)] tabular-nums shrink-0 text-xs">{ev.date}</span>
+                  {ev.delta !== undefined && (
+                    <span
+                      className="text-xs font-semibold px-1.5 py-0.5 rounded-md shrink-0 tabular-nums"
+                      style={{ background: catColor + '1A', color: catColor }}
+                    >
+                      +{ev.delta}{unit ? ` ${unit}` : ''}
+                    </span>
+                  )}
+                  <span className="flex-1 min-w-0 text-[var(--text-2)] truncate text-xs">
+                    {ev.note || '—'}
+                  </span>
+                  {goal.status !== 'abandoned' && (
+                    <button
+                      onClick={() => setDeletingEvent(ev)}
+                      className="text-xs text-red-400 hover:text-red-300 shrink-0"
+                    >
+                      {t('common.delete')}
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
         )}
 
@@ -624,8 +678,21 @@ export default function GoalDetailPage() {
         />
         <ConfirmDialog
           open={!!deletingEvent}
-          title={isQuota ? t('goalDetail.confirmDeleteEventQuota') : t('goalDetail.confirmDeleteEventStreak')}
-          message={t('goalDetail.confirmDeleteEventMsg', { date: deletingEvent?.date || '' })}
+          title={
+            !isQuit
+              ? t('goalDetail.confirmDeleteEventProgress')
+              : isQuota
+                ? t('goalDetail.confirmDeleteEventQuota')
+                : t('goalDetail.confirmDeleteEventStreak')
+          }
+          message={
+            !isQuit
+              ? t('goalDetail.confirmDeleteProgressMsg', {
+                  date: deletingEvent?.date || '',
+                  delta: deletingEvent?.delta ?? 0,
+                })
+              : t('goalDetail.confirmDeleteEventMsg', { date: deletingEvent?.date || '' })
+          }
           onConfirm={handleRemoveEvent}
           onCancel={() => setDeletingEvent(null)}
         />

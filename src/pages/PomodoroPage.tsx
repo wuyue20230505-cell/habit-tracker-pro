@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { useI18n } from '../i18n';
 import { today } from '../utils/date';
+import { unlockAudio } from '../utils/audio';
 import { showToast } from '../utils/toast';
 
 type Mode = 'work' | 'stopwatch' | 'break';
@@ -88,6 +89,7 @@ export default function PomodoroPage() {
   };
 
   const handleStart = () => {
+    unlockAudio();
     if (state.activePomodoro) {
       const existing = state.activePomodoro;
       const sameMode =

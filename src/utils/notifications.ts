@@ -26,8 +26,14 @@ const ID_START = 100_000;
 const ID_END = 399_999;
 const HABIT_DAYS = 14;
 const COUNTDOWN_OCCURRENCES = 4;
+const MAX_SCHEDULE_LIMIT = 64;
 
-export type NotificationPermission = 'granted' | 'denied' | 'prompt' | 'unknown';
+export type NotificationPermission =
+  | 'granted'
+  | 'denied'
+  | 'prompt'
+  | 'prompt-with-rationale'
+  | 'unknown';
 
 export interface SyncRemindersResult {
   scheduled: number;
@@ -48,8 +54,20 @@ function isNative(): boolean {
   return isNativeApp();
 }
 
-function atTime(dateStr: string, time = '20:00'): Date {
-  return new Date(`${dateStr}T${time}:00`);
+/** 规范化 HH:mm（单位数小时/分钟自动补零，越界或非法值回退默认值，防止拼出 Invalid Date） */
+export function normalizeReminderTime(raw?: string | null, fallback = '20:00'): string {
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim();
+  const m = /^(\d{1,2}):(\d{1,2})$/.exec(trimmed);
+  if (!m) return fallback;
+  const h = Math.min(23, Math.max(0, Number(m[1])));
+  const min = Math.min(59, Math.max(0, Number(m[2])));
+  return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+}
+
+export function atTime(dateStr: string, time = '20:00'): Date {
+  const safeTime = normalizeReminderTime(time, '20:00');
+  return new Date(`${dateStr}T${safeTime}:00`);
 }
 
 /** 导出供单测验证的倒数日未来发生日期计算（支持公历 & 农历重复） */
@@ -188,7 +206,8 @@ function buildHabitNotifications(
       if (i === 0 && isDone(habit, dateStr)) continue;
 
       const at = atTime(dateStr, time);
-      if (at.getTime() <= now) continue;
+      const ts = at.getTime();
+      if (Number.isNaN(ts) || ts <= now) continue;
       const body = habitBody(habit, lang);
       out.push({
         id: nextId(),
@@ -220,6 +239,7 @@ export function buildGoalNotifications(
     if (!goal.remindEnabled || goal.status !== 'active' || !goal.endDate) continue;
     const notifyDate = shiftDate(goal.endDate, -1);
     let at = atTime(notifyDate, '20:00');
+    if (Number.isNaN(at.getTime())) continue;
     if (at.getTime() <= now) {
       if (goal.endDate < todayStr) continue;
       at = new Date(now + 60_000);
@@ -263,6 +283,7 @@ export function buildCountdownNotifications(
     occurrences.forEach((dateStr, index) => {
       const notifyDate = shiftDate(dateStr, -1);
       let at = atTime(notifyDate, '20:00');
+      if (Number.isNaN(at.getTime())) return;
       if (at.getTime() <= now) {
         if (dateStr < todayStr) return;
         at = new Date(now + 60_000 + index * 1000);
@@ -315,10 +336,47 @@ async function cancelOurPending(): Promise<void> {
 }
 
 /**
- * 重排所有提醒。requestPermission=true 时会主动申请权限（用于用户刚打开提醒开关）。
- * 普通数据变化调用时不要传 true，避免反复弹系统框。
+ * 分批/上限兜底排期：
+ * - 先按触发时间从近到远限制在安全上限（MAX_SCHEDULE_LIMIT）内排期；
+ * - 若原生系统因单次/总闹钟数量超限抛错，按更小批次（保留最近触发的通知）逐步重试，
+ *   避免一次 schedule 异常导致已清空的全部通知永久丢失。
  */
-export async function syncReminders(
+async function scheduleWithFallback(notifications: any[]): Promise<number> {
+  if (notifications.length === 0) return 0;
+
+  const initialCap = Math.min(notifications.length, MAX_SCHEDULE_LIMIT);
+  const candidates: number[] = [initialCap];
+  for (const size of [32, 16, 8, 4, 1]) {
+    if (size < initialCap) candidates.push(size);
+  }
+
+  for (let i = 0; i < candidates.length; i++) {
+    const cap = candidates[i];
+    const slice = notifications.slice(0, cap);
+    if (i > 0) {
+      await cancelOurPending();
+    }
+    try {
+      await LocalNotifications.schedule({ notifications: slice });
+      return slice.length;
+    } catch {
+      // 当前上限被系统拒绝，缩小批次保留最近触发的通知继续尝试
+    }
+  }
+  return 0;
+}
+
+interface PendingSyncJob {
+  state: AppState;
+  isDone: (habit: Habit, date: string) => boolean;
+  requestPermission: boolean;
+  resolvers: Array<(res: SyncRemindersResult) => void>;
+}
+
+let syncInFlight: Promise<void> | null = null;
+let pendingSyncJob: PendingSyncJob | null = null;
+
+async function executeSyncReminders(
   state: AppState,
   isDone: (habit: Habit, date: string) => boolean,
   options: { requestPermission?: boolean } = {},
@@ -329,7 +387,10 @@ export async function syncReminders(
 
   await ensureReminderChannel();
   let permission = await getNotificationPermission();
-  if (permission === 'prompt' && options.requestPermission) {
+  if (
+    (permission === 'prompt' || permission === 'prompt-with-rationale') &&
+    options.requestPermission
+  ) {
     const ok = await requestNotificationPermission();
     permission = ok ? 'granted' : (await getNotificationPermission());
   }
@@ -348,19 +409,68 @@ export async function syncReminders(
   ].sort((a, b) => a.schedule.at.getTime() - b.schedule.at.getTime());
 
   await cancelOurPending();
-  if (notifications.length > 0) {
-    try {
-      await LocalNotifications.schedule({ notifications });
-    } catch {
-      return { scheduled: 0, permission, exactAlarm: await getExactAlarmSetting(), native: true };
-    }
-  }
+  const scheduled = await scheduleWithFallback(notifications);
   return {
-    scheduled: notifications.length,
+    scheduled,
     permission,
     exactAlarm: await getExactAlarmSetting(),
     native: true,
   };
+}
+
+/**
+ * 重排所有提醒（串行互斥 + 合并待执行队列，彻底消除切回前台与 state 变化并发触发导致
+ * cancelOurPending() 互相清空已排期通知的竞态 Bug）。
+ * requestPermission=true 时会主动申请权限（用于用户刚打开提醒开关）。
+ * 普通数据变化调用时不要传 true，避免反复弹系统框。
+ */
+export function syncReminders(
+  state: AppState,
+  isDone: (habit: Habit, date: string) => boolean,
+  options: { requestPermission?: boolean } = {},
+): Promise<SyncRemindersResult> {
+  return new Promise<SyncRemindersResult>((resolve) => {
+    if (pendingSyncJob) {
+      pendingSyncJob.state = state;
+      pendingSyncJob.isDone = isDone;
+      pendingSyncJob.requestPermission =
+        pendingSyncJob.requestPermission || Boolean(options.requestPermission);
+      pendingSyncJob.resolvers.push(resolve);
+    } else {
+      pendingSyncJob = {
+        state,
+        isDone,
+        requestPermission: Boolean(options.requestPermission),
+        resolvers: [resolve],
+      };
+    }
+
+    if (syncInFlight) return;
+
+    const drain = async () => {
+      try {
+        while (pendingSyncJob) {
+          const job = pendingSyncJob;
+          pendingSyncJob = null;
+          let result: SyncRemindersResult;
+          try {
+            result = await executeSyncReminders(job.state, job.isDone, {
+              requestPermission: job.requestPermission,
+            });
+          } catch {
+            result = { scheduled: 0, permission: 'unknown', exactAlarm: true, native: isNative() };
+          }
+          for (const done of job.resolvers) {
+            done(result);
+          }
+        }
+      } finally {
+        syncInFlight = null;
+      }
+    };
+
+    syncInFlight = drain();
+  });
 }
 
 /** 是否有任何启用的提醒（用于判断是否值得在启动时申请权限） */

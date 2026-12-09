@@ -42,6 +42,12 @@ npx vercel --prod        # 部署公网
 - 新部署或从旧库升级时，请在 Supabase Dashboard → **SQL Editor** 执行幂等脚本：`supabase/migrations/004_full_cloud_sync.sql`（升级复合主键 `(user_id, id)`、补齐 `updated_at` 并创建 `user_goals`、`user_countdowns`、`user_settings`）。
 - `.github/workflows/supabase-keepalive.yml` 每 5 天自动保活，需在 GitHub 仓库 Secrets 配置 `VITE_SUPABASE_URL` 与 `VITE_SUPABASE_ANON_KEY`。
 
+## 工程稳态与熔断红线（2026-12-08 起强制执行）
+- **合并前强制双交付**：凡涉及 **Supabase 云同步、JSON 备份、UTC/`weekStartsOn` 跨时区、与 `habit-weapp` 双端对齐、或账号/资金** 的改动（含当前分支既有未提交改动），合并或发版前必须输出：
+  1. **≤ 15 行人话版核心数据流说明**（说明数据从哪来、经哪落盘/上云、冲突怎么裁决，防止理解债）；
+  2. **最小回归自检结果**：新增习惯 → 跳过打卡 → 目标 `+1` 带笔记 → 云同步 → JSON 导出/导入（含双端互通验证）。
+- **本轮发版纪律（截止 2026-12-15）**：仅聚焦清完高优项（番茄钟切歌、UTC/`weekStartsOn` 排行榜对齐、通知序列化、`GoalEvent.delta` 双端对齐）并完成稳态发版，**严禁擅自新增非核心功能**。
+
 ## TODO 待办
 - [ ] **商业防外流外链清理**：[ShareModal.tsx](src/components/ShareModal.tsx) 与 [DownloadModal.tsx](src/components/DownloadModal.tsx) 中的蒲公英（Pgyer）下载外链按用户决策暂保留不动，未来如需防止闲鱼付费买家外流传播免费下载页，再统一清理或替换。
 - [x] Phase 2：习惯详情页 + 全年 365 天热力图 + 打卡笔记、指定星期几 + 早中晚分组 + 请假护连击、设置中心（4 套纸感主题/深浅模式/音效震动/防熄屏/周起始日/语言偏好云同步）、自由番茄钟正计时与入口露出。

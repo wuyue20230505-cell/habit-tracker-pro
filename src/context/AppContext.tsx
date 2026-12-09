@@ -9,6 +9,7 @@ import { evaluateGoal, goalMode, normalizeGoalCategory } from '../utils/goals';
 import { syncToLeaderboard } from '../utils/leaderboardSync';
 import { applyThemeSettings } from '../utils/theme';
 import { setTapFeedbackSettings } from '../utils/feedback';
+import { unlockAudio } from '../utils/audio';
 import {
   buildCloudRestoreState,
   classifyCloudError,
@@ -73,6 +74,35 @@ function fingerprintState(state: AppState): string {
   ].join('|');
 }
 
+function fingerprintLeaderboardData(state: AppState): string {
+  return [
+    state.habits.map((h) => `${h.id}:${h.archived ? 1 : 0}`).join(','),
+    state.checkins.map((c) => `${c.id}:${c.date}:${c.skipped ? 1 : 0}`).join(','),
+    (state.pomodoroRecords || []).map((r) => `${r.id}:${r.date}:${r.minutes}`).join(','),
+    state.settings?.weekStartsOn || '',
+  ].join('|');
+}
+
+/**
+ * 决策防抖定时推送到期时的动作：
+ * - cloudReady=true → 直接 push；
+ * - cloudReady=false（首次启动因网络波动拉取失败）→ 若当前在线且未在冷却期，走 pull-merge-push 自愈，
+ *   绝不盲推覆盖云端，也不会永久锁死后续推送。
+ */
+export function decideScheduledPushAction(params: {
+  cloudReady: boolean;
+  isOffline: boolean;
+  nowMs: number;
+  lastHealAttemptMs: number;
+  healCooldownMs?: number;
+}): 'push' | 'heal-pull-merge-push' | 'defer' {
+  if (params.cloudReady) return 'push';
+  if (params.isOffline) return 'defer';
+  const cooldown = params.healCooldownMs ?? 3_000;
+  if (params.nowMs - params.lastHealAttemptMs < cooldown) return 'defer';
+  return 'heal-pull-merge-push';
+}
+
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
 
 interface AppContextType {
@@ -93,7 +123,7 @@ interface AppContextType {
   stopPomodoro: () => void;
   pausePomodoro: () => void;
   resumePomodoro: () => void;
-  startBreak: () => void;
+  startBreak: (phaseStartedAt?: number) => void;
   incrementCycle: () => void;
   addPomodoroRecord: (
     minutes: number,
@@ -103,9 +133,10 @@ interface AppContextType {
   ) => void;
   addGoal: (data: Omit<Goal, 'id' | 'status' | 'currentValue' | 'createdAt'>) => void;
   updateGoal: (id: string, patch: Partial<Goal>) => void;
-  incrementGoal: (id: string, delta: number) => boolean;
+  incrementGoal: (id: string, delta: number, note?: string) => boolean;
   addGoalEvent: (id: string, date?: string, note?: string) => boolean;
   removeGoalEvent: (id: string, eventId: string) => void;
+  removeGoalProgressEvent: (id: string, eventId: string) => void;
   refreshGoals: () => void;
   deleteGoal: (id: string) => void;
   startGoalPomodoro: (goal: Goal) => void;
@@ -138,6 +169,7 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
   const hasPendingPushRef = useRef(false);
   const pullInFlightRef = useRef<Promise<void> | null>(null);
   const lastForegroundSyncRef = useRef(0);
+  const lastHealAttemptRef = useRef(0);
 
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
   const [lastSyncError, setLastSyncError] = useState<CloudSyncError | null>(null);
@@ -176,26 +208,17 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
     }
   }, [prefTheme, prefColorTheme, prefSoundEnabled, prefHapticEnabled, prefLanguage]);
 
-  // 立即把待推送队列刷上云（切后台 / 关闭页前调用）
-  const flushPendingPush = useCallback(() => {
-    if (!uid || !getSupabase() || !cloudReady.current || !hasPendingPushRef.current) return;
-    cancelPendingPushTimer();
-    const snap = latestState.current;
-    pushAll(snap)
-      .then((res) => {
-        setLastSyncedAt(res.syncedAt);
-        setLastSyncWarnings(res.warnings);
-        setLastSyncError(null);
-        setSyncStatus('synced');
-        recordLastCloudSyncTime(res.syncedAt);
-      })
-      .catch((e) => {
-        // 推送失败时保留待重试标记，待网络恢复时自动补推
-        hasPendingPushRef.current = true;
-        setLastSyncError(classifyCloudError(e));
-        setSyncStatus('error');
-      });
-  }, [uid, cancelPendingPushTimer]);
+  const syncLeaderboardNow = useCallback((stateForLb: AppState) => {
+    if (!uid) return;
+    const weekStartsOn = resolveWeekStartsOn(stateForLb.settings?.weekStartsOn, getCurrentLanguage());
+    syncToLeaderboard(
+      stateForLb.habits,
+      stateForLb.checkins,
+      stateForLb.pomodoroRecords || [],
+      undefined,
+      weekStartsOn,
+    ).catch(() => {});
+  }, [uid]);
 
   // 核心双向同步：先 Pull → 按 updatedAt + 墓碑合并 → 仅当本地有新改动时 Push
   // 通过 pullInFlightRef 合并并发触发（例如 Android 切回前台同时触发 visibilitychange 与 appStateChange）
@@ -203,6 +226,7 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
     if (!uid || !getSupabase()) return Promise.resolve();
     if (pullInFlightRef.current) return pullInFlightRef.current;
 
+    lastHealAttemptRef.current = Date.now();
     const task = (async () => {
       setSyncStatus('syncing');
       try {
@@ -210,7 +234,9 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
         if (isCancelled?.()) return;
 
         // 关键：在 await 后重新读取 latestState.current，防止拉取期间用户的本地点击被覆盖丢失
-        const { state: merged, needsPush } = mergeCloudAndLocalState(latestState.current, cloud);
+        const prevSnap = latestState.current;
+        const prevLbFp = fingerprintLeaderboardData(prevSnap);
+        const { state: merged, needsPush } = mergeCloudAndLocalState(prevSnap, cloud);
         latestState.current = merged;
         writeStateToStorage(storageKey, merged);
         setStateSnapshot(merged);
@@ -223,6 +249,11 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
           const pushRes = await pushAll(merged);
           if (isCancelled?.()) return;
           warnings = Array.from(new Set([...warnings, ...pushRes.warnings]));
+        }
+
+        const nextLbFp = fingerprintLeaderboardData(merged);
+        if (nextLbFp !== prevLbFp || needsPush) {
+          syncLeaderboardNow(merged);
         }
 
         const now = Date.now();
@@ -243,7 +274,35 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
 
     pullInFlightRef.current = task;
     return task;
-  }, [uid, storageKey, cancelPendingPushTimer]);
+  }, [uid, storageKey, cancelPendingPushTimer, syncLeaderboardNow]);
+
+  // 立即把待推送队列刷上云（切后台 / 关闭页前调用）
+  const flushPendingPush = useCallback(() => {
+    if (!uid || !getSupabase() || !hasPendingPushRef.current) return;
+    if (!cloudReady.current) {
+      const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      if (!offline) {
+        void runPullMergePush();
+      }
+      return;
+    }
+    cancelPendingPushTimer();
+    const snap = latestState.current;
+    pushAll(snap)
+      .then((res) => {
+        setLastSyncedAt(res.syncedAt);
+        setLastSyncWarnings(res.warnings);
+        setLastSyncError(null);
+        setSyncStatus('synced');
+        recordLastCloudSyncTime(res.syncedAt);
+      })
+      .catch((e) => {
+        // 推送失败时保留待重试标记，待网络恢复时自动补推
+        hasPendingPushRef.current = true;
+        setLastSyncError(classifyCloudError(e));
+        setSyncStatus('error');
+      });
+  }, [uid, cancelPendingPushTimer, runPullMergePush]);
 
   // ── 登录后检测离线数据迁移 + 首次 Pull→Merge→Push + 网络恢复自愈 + 切后台 flush ──
   useEffect(() => {
@@ -333,7 +392,19 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
     hasPendingPushRef.current = true;
     pushTimerRef.current = setTimeout(() => {
       pushTimerRef.current = null;
-      if (!cloudReady.current) return;
+      const decision = decideScheduledPushAction({
+        cloudReady: cloudReady.current,
+        isOffline: typeof navigator !== 'undefined' && navigator.onLine === false,
+        nowMs: Date.now(),
+        lastHealAttemptMs: lastHealAttemptRef.current,
+      });
+      if (decision === 'defer') return;
+      if (decision === 'heal-pull-merge-push') {
+        // 首次启动拉取因网络抖动失败时，绝不永久锁死后续推送：
+        // 保持 hasPendingPushRef=true，并先拉取合并再自动补推（不盲推覆盖云端）。
+        void runPullMergePush();
+        return;
+      }
       hasPendingPushRef.current = false;
       const snap = latestState.current;
       pushAll(snap)
@@ -351,19 +422,31 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
           setSyncStatus('error');
         });
     }, 2000);
-  }, [uid]);
+  }, [uid, runPullMergePush]);
 
   const persistDispatch = useCallback((action: AppAction, options?: { skipAutoPush?: boolean }) => {
     // 单次执行 appReducer 并将同一份快照同步到 ref、localStorage 与 React 状态，
     // 彻底避免 useReducer 二次执行导致 Checkin.id / updatedAt 在 UI 与云端分裂。
-    const newState = appReducer(latestState.current, action);
+    const prevState = latestState.current;
+    const newState = appReducer(prevState, action);
     latestState.current = newState;
     writeStateToStorage(storageKey, newState);
     setStateSnapshot(newState);
     if (!options?.skipAutoPush) {
       scheduleCloudPush();
     }
-  }, [storageKey, scheduleCloudPush]);
+    const shouldSyncLb =
+      action.type === 'ADD_HABIT' ||
+      action.type === 'UPDATE_HABIT' ||
+      action.type === 'DELETE_HABIT' ||
+      action.type === 'ARCHIVE_HABIT' ||
+      (action.type === 'UPDATE_SETTINGS' &&
+        action.payload.weekStartsOn !== undefined &&
+        action.payload.weekStartsOn !== prevState.settings?.weekStartsOn);
+    if (shouldSyncLb) {
+      syncLeaderboardNow(newState);
+    }
+  }, [storageKey, scheduleCloudPush, syncLeaderboardNow]);
 
   const addHabit = (data: Omit<Habit, 'id' | 'createdAt' | 'archived'>) => {
     const nowIso = new Date().toISOString();
@@ -383,7 +466,14 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
 
   const syncLB = (habits: Habit[], checkins: Checkin[]) => {
     if (!uid) return;
-    syncToLeaderboard(habits, checkins, latestState.current.pomodoroRecords || []).catch(() => {});
+    const weekStartsOn = resolveWeekStartsOn(latestState.current.settings?.weekStartsOn, getCurrentLanguage());
+    syncToLeaderboard(
+      habits,
+      checkins,
+      latestState.current.pomodoroRecords || [],
+      undefined,
+      weekStartsOn,
+    ).catch(() => {});
   };
 
   const addCheckin = (habitId: string, date?: string, note?: string) => {
@@ -491,6 +581,7 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
   };
 
   const startPomodoro = (habit: Habit, date: string, isBreak = false) => {
+    unlockAudio();
     const payload: ActivePomodoro = {
       habitId: habit.id,
       habitName: habit.name,
@@ -508,6 +599,7 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
   };
 
   const startStopwatch = (opts?: { name?: string; emoji?: string }) => {
+    unlockAudio();
     const now = Date.now();
     const payload: ActivePomodoro = {
       habitId: 'free-focus',
@@ -537,8 +629,11 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
     persistDispatch({ type: 'RESUME_POMODORO' }, { skipAutoPush: true });
   };
 
-  const startBreak = () => {
-    persistDispatch({ type: 'START_BREAK' }, { skipAutoPush: true });
+  const startBreak = (phaseStartedAt?: number) => {
+    persistDispatch(
+      { type: 'START_BREAK', ...(phaseStartedAt !== undefined ? { payload: { phaseStartedAt } } : {}) },
+      { skipAutoPush: true },
+    );
   };
 
   const incrementCycle = () => {
@@ -561,13 +656,7 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
       updatedAt: new Date().toISOString(),
     };
     persistDispatch({ type: 'ADD_POMODORO_RECORD', payload: record });
-    if (uid) {
-      syncToLeaderboard(
-        latestState.current.habits,
-        latestState.current.checkins,
-        latestState.current.pomodoroRecords || [],
-      ).catch(() => {});
-    }
+    syncLeaderboardNow(latestState.current);
   };
 
   // ── 目标操作 ────────────────────────────
@@ -595,12 +684,21 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
     persistDispatch({ type: 'UPDATE_GOAL', payload: { ...cur, ...patch } });
   };
 
-  const incrementGoal = (id: string, delta: number): boolean => {
+  const incrementGoal = (id: string, delta: number, note?: string): boolean => {
     const goal = latestState.current.goals.find((g) => g.id === id);
     if (!goal || goal.status !== 'active') return false;
     if (goalMode(goal) !== 'build') return false;
+    if (!Number.isFinite(delta) || delta <= 0) return false;
     const nextVal = Math.min(goal.targetValue, goal.currentValue + delta);
-    persistDispatch({ type: 'INCREMENT_GOAL', payload: { id, delta } });
+    const trimmedNote = note?.trim();
+    persistDispatch({
+      type: 'INCREMENT_GOAL',
+      payload: {
+        id,
+        delta,
+        ...(trimmedNote ? { note: trimmedNote } : {}),
+      },
+    });
     return nextVal >= goal.targetValue;
   };
 
@@ -619,9 +717,17 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
     return true;
   };
 
+  const removeGoalProgressEvent = (id: string, eventId: string) => {
+    persistDispatch({ type: 'REMOVE_GOAL_PROGRESS_EVENT', payload: { id, eventId } });
+  };
+
   const removeGoalEvent = (id: string, eventId: string) => {
     const goal = latestState.current.goals.find((g) => g.id === id);
     if (!goal) return;
+    if (goalMode(goal) === 'build') {
+      removeGoalProgressEvent(id, eventId);
+      return;
+    }
     const events = (goal.events ?? []).filter((e) => e.id !== eventId);
     const next = evaluateGoal({ ...goal, events });
     persistDispatch({ type: 'UPDATE_GOAL', payload: next });
@@ -642,6 +748,7 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
 
   const startGoalPomodoro = (goal: Goal) => {
     if (latestState.current.activePomodoro) return;
+    unlockAudio();
     const payload: ActivePomodoro = {
       habitId: goal.id,
       goalId: goal.id,
@@ -863,6 +970,7 @@ export function AppProvider({ children, uid }: { children: ReactNode; uid?: stri
         incrementGoal,
         addGoalEvent,
         removeGoalEvent,
+        removeGoalProgressEvent,
         refreshGoals,
         deleteGoal,
         startGoalPomodoro,

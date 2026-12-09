@@ -1,5 +1,5 @@
-import type { AppAction, AppState, Checkin, Countdown, Goal, Habit } from '../types';
-import { generateId } from './date';
+import type { AppAction, AppState, Checkin, Countdown, Goal, GoalEvent, Habit } from '../types';
+import { generateId, today } from './date';
 import { normalizeAppState, STATE_VERSION } from './migration';
 
 export const initialAppState: AppState = {
@@ -284,7 +284,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         activePomodoro: {
           ...rest,
           isBreak: true,
-          phaseStartedAt: Date.now(),
+          phaseStartedAt: action.payload?.phaseStartedAt ?? Date.now(),
         },
       };
     }
@@ -328,20 +328,68 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       };
 
     case 'INCREMENT_GOAL': {
-      const { id, delta } = action.payload;
+      const { id, delta, note, date } = action.payload;
+      if (!Number.isFinite(delta) || delta <= 0) return state;
       return {
         ...state,
         goals: state.goals.map((g) => {
           if (g.id !== id || g.status !== 'active') return g;
+          if ((g.mode ?? 'build') !== 'build') return g;
           const nextVal = Math.min(g.targetValue, g.currentValue + delta);
+          const actualDelta = nextVal - g.currentValue;
+          if (actualDelta <= 0) return g;
           const completed = nextVal >= g.targetValue;
+          const trimmedNote = note?.trim();
+          const event: GoalEvent = {
+            id: generateId(),
+            date: date || today(),
+            delta: actualDelta,
+            ...(trimmedNote ? { note: trimmedNote } : {}),
+          };
           return {
             ...g,
             currentValue: nextVal,
+            events: [...(g.events ?? []), event],
             status: completed ? ('completed' as const) : g.status,
             completedAt: completed ? nowIso : g.completedAt,
             updatedAt: nowIso,
           };
+        }),
+      };
+    }
+
+    case 'REMOVE_GOAL_PROGRESS_EVENT': {
+      const { id, eventId } = action.payload;
+      return {
+        ...state,
+        goals: state.goals.map((g) => {
+          if (g.id !== id) return g;
+          if ((g.mode ?? 'build') !== 'build') return g;
+          const target = (g.events ?? []).find((e) => e.id === eventId);
+          if (!target) return g;
+          const events = (g.events ?? []).filter((e) => e.id !== eventId);
+          const deduct = typeof target.delta === 'number' && Number.isFinite(target.delta) && target.delta > 0
+            ? target.delta
+            : 0;
+          const nextVal = Math.max(0, g.currentValue - deduct);
+          const stillCompleted = nextVal >= g.targetValue;
+          const nextStatus =
+            g.status === 'abandoned'
+              ? 'abandoned'
+              : stillCompleted
+                ? ('completed' as const)
+                : ('active' as const);
+          const nextGoal: Goal = {
+            ...g,
+            currentValue: nextVal,
+            events,
+            status: nextStatus,
+            updatedAt: nowIso,
+          };
+          if (nextStatus !== 'completed') {
+            delete nextGoal.completedAt;
+          }
+          return nextGoal;
         }),
       };
     }
