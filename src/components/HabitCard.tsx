@@ -7,6 +7,7 @@ import { useStreak } from '../hooks/useStreak';
 import { getWeekRange, shiftDate, today } from '../utils/date';
 import { vibrateIfEnabled } from '../utils/feedback';
 import { showToast } from '../utils/toast';
+import { HabitIcon, UiIcon } from './AppIcon';
 import type { Habit } from '../types';
 
 interface Props {
@@ -39,6 +40,7 @@ export default function HabitCard({ habit, selectedDate }: Props) {
   const isFuture = date > today();
   const weekStartsOn = resolveWeekStartsOn(state.settings?.weekStartsOn, lang);
 
+  const [showActions, setShowActions] = useState(false);
   const [editingNote, setEditingNote] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
 
@@ -73,6 +75,24 @@ export default function HabitCard({ habit, selectedDate }: Props) {
     todayDone || skipped ? date : shiftDate(date, -1),
     habit,
   );
+
+  // 最近 14 天迷你热力点（融合 HabitKit 像素成就感）
+  const miniHeat = useMemo(() => {
+    const counts = new Map<string, number>();
+    const skippedDays = new Set<string>();
+    state.checkins.forEach((c) => {
+      if (c.habitId !== habit.id) return;
+      if (c.skipped) skippedDays.add(c.date);
+      else counts.set(c.date, (counts.get(c.date) || 0) + 1);
+    });
+    return Array.from({ length: 14 }, (_, idx) => {
+      const ds = shiftDate(date, idx - 13);
+      const n = counts.get(ds) || 0;
+      const isSkip = skippedDays.has(ds);
+      const ratio = goal > 0 ? Math.min(1, n / goal) : 0;
+      return { ds, ratio, isSkip };
+    });
+  }, [state.checkins, habit.id, date, goal]);
 
   // 计算周期进度（每周/每月已完成多少天）
   const periodProgress = useMemo(() => {
@@ -147,6 +167,7 @@ export default function HabitCard({ habit, selectedDate }: Props) {
     e.stopPropagation();
     setNoteDraft(note);
     setEditingNote(true);
+    setShowActions(false);
   };
 
   const handleSaveNote = (e: React.FormEvent) => {
@@ -171,98 +192,157 @@ export default function HabitCard({ habit, selectedDate }: Props) {
     <div
       data-tap
       onClick={handleCheckin}
-      className={`p-4 rounded-2xl transition-all active:scale-[0.98] cursor-pointer ${
-        todayDone ? 'shadow-sm' : ''
-      }`}
+      className="ht-card p-3.5 transition-all cursor-pointer"
       style={{
         background: skipped
-          ? 'rgba(245, 158, 11, 0.08)'
+          ? 'rgba(234, 88, 12, 0.06)'
           : todayDone
             ? 'var(--full-bg)'
             : checked
               ? 'var(--accent-soft)'
               : 'var(--card)',
-        border: `1px solid ${
-          skipped
-            ? 'rgba(245, 158, 11, 0.45)'
-            : todayDone
-              ? 'var(--full-border)'
-              : checked
-                ? 'var(--accent-border)'
-                : 'var(--border)'
-        }`,
-        boxShadow: '0 2px 8px rgba(180,150,90,.06)',
+        borderColor: skipped
+          ? 'rgba(234, 88, 12, 0.32)'
+          : todayDone
+            ? 'var(--full-border)'
+            : checked
+              ? 'var(--accent-border)'
+              : 'var(--border)',
         opacity: isFuture ? 0.55 : 1,
       }}
     >
       <div className="flex items-center gap-3">
+        {/* 左侧矢量徽章 */}
         <div
-          className="w-11 h-11 rounded-xl flex items-center justify-center text-xl shrink-0 overflow-hidden"
+          className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 overflow-hidden transition-colors"
           style={{
-            background: skipped ? 'rgba(245, 158, 11, 0.2)' : todayDone ? 'var(--accent)' : 'var(--surface-2)',
-            color: todayDone ? '#fff' : 'inherit',
+            background: skipped
+              ? 'rgba(234, 88, 12, 0.14)'
+              : todayDone
+                ? 'var(--accent)'
+                : 'var(--surface)',
+            color: skipped
+              ? 'var(--orange)'
+              : todayDone
+                ? 'var(--accent-fg)'
+                : 'var(--text)',
+            border: todayDone ? 'none' : '1px solid var(--border)',
           }}
         >
           {skipped ? (
-            '🛡️'
+            <UiIcon name="shield" size={18} />
           ) : todayDone ? (
-            '✓'
-          ) : habit.iconImage ? (
-            <img src={habit.iconImage} alt="" className="w-full h-full object-cover" />
+            <UiIcon name="check" size={19} strokeWidth={2.4} />
           ) : (
-            habit.emoji
+            <HabitIcon emoji={habit.emoji} iconImage={habit.iconImage} size={19} />
           )}
         </div>
 
+        {/* 中间信息 + 14天迷你热力条 */}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5">
-            <h3 className="font-semibold text-sm truncate" style={{ color: 'var(--text)' }}>{habit.name}</h3>
+            <h3
+              className={`font-semibold text-[14px] truncate ${todayDone ? 'opacity-80' : ''}`}
+              style={{ color: 'var(--text)' }}
+            >
+              {habit.name}
+            </h3>
             {skipped && (
               <span
-                className="text-[10px] px-1.5 py-0.5 rounded-full shrink-0 font-medium"
-                style={{ background: 'rgba(245, 158, 11, 0.16)', color: '#d97706' }}
+                className="text-[10px] px-1.5 py-0.5 rounded-md shrink-0 font-medium"
+                style={{ background: 'rgba(234, 88, 12, 0.14)', color: 'var(--orange)' }}
               >
                 {t('habitCard.skippedBadge')}
               </span>
             )}
           </div>
-          <p className="text-[11px] mt-0.5 truncate" style={{ color: 'var(--muted)' }}>
-            {periodProgress
-              ? `${periodProgress.current}/${periodProgress.total}${isEn ? ' ' : ''}${periodProgress.label}`
-              : t('habitCard.streak', { count: current })}
-            {habit.usePomodoro
-              ? ` · 🍅${todayDone ? ` ${qtyLabel}` : ` ${habit.pomodoroMinutes || 25}${t('common.minutes')}`}`
-              : ` · ${qtyLabel}`}
-            {habit.reminder?.enabled ? ` · ⏰${habit.reminder.time}` : ''}
-          </p>
+
+          <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-[11px] mt-0.5 ht-num" style={{ color: 'var(--muted)' }}>
+            <span className="inline-flex items-center gap-1">
+              <UiIcon name="flame" size={11} className="opacity-75" />
+              {periodProgress
+                ? `${periodProgress.current}/${periodProgress.total}${isEn ? ' ' : ''}${periodProgress.label}`
+                : t('habitCard.streak', { count: current })}
+            </span>
+            {habit.usePomodoro ? (
+              <span className="inline-flex items-center gap-1">
+                <UiIcon name="clock" size={11} className="opacity-75" />
+                {todayDone ? qtyLabel : `${habit.pomodoroMinutes || 25}${t('common.minutes')}`}
+              </span>
+            ) : (
+              <span>{qtyLabel}</span>
+            )}
+            {habit.reminder?.enabled && (
+              <span className="inline-flex items-center gap-0.5">
+                <UiIcon name="bell" size={10} className="opacity-75" />
+                {habit.reminder.time}
+              </span>
+            )}
+          </div>
+
+          {/* 14 天像素微热力条 */}
+          <div className="flex items-center gap-[3px] mt-2" aria-hidden="true">
+            {miniHeat.map((cell) => (
+              <span
+                key={cell.ds}
+                className="h-[5px] flex-1 max-w-[10px] rounded-[2px] transition-colors"
+                style={{
+                  background: cell.isSkip
+                    ? 'rgba(234, 88, 12, 0.55)'
+                    : cell.ratio >= 1
+                      ? 'var(--heat-4)'
+                      : cell.ratio > 0
+                        ? 'var(--heat-2)'
+                        : 'var(--heat-0)',
+                }}
+              />
+            ))}
+          </div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleOpenDetail}
-          className="text-[11px] px-2 py-1 rounded-lg shrink-0 font-medium"
-          style={{ background: 'var(--surface)', color: 'var(--muted)', border: '1px solid var(--border)' }}
-          title={t('habitCard.detailTitle')}
-          aria-label={t('habitCard.detailAria', { name: habit.name })}
-        >
-          {t('habitCard.detailBtn')}
-        </button>
+        {/* 右侧极简操作：轻触更多菜单 */}
+        {!isFuture && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowActions((v) => !v);
+            }}
+            className="ht-icon-btn shrink-0"
+            style={
+              showActions
+                ? { background: 'var(--surface)', color: 'var(--text)', borderColor: 'var(--border)' }
+                : undefined
+            }
+            title={t('habitCard.detailTitle')}
+            aria-label={t('habitCard.detailAria', { name: habit.name })}
+          >
+            <UiIcon name="more" size={17} />
+          </button>
+        )}
       </div>
 
-      {/* 次级快捷操作条 */}
-      {!isFuture && (
+      {/* 折叠式次级快捷操作条（默认隐藏，点 ··· 展开） */}
+      {!isFuture && showActions && (
         <div
-          className="flex items-center justify-end gap-1.5 mt-2.5 pt-2 border-t"
+          className="flex flex-wrap items-center justify-end gap-1.5 mt-3 pt-2.5 border-t"
           style={{ borderColor: 'var(--border)' }}
           onClick={(e) => e.stopPropagation()}
         >
+          <button
+            type="button"
+            onClick={handleOpenDetail}
+            className="ht-btn !text-[11px] !px-2.5 !py-1 inline-flex items-center gap-1"
+          >
+            {t('habitCard.detailBtn')}
+          </button>
           {count > 0 && (
             <button
               type="button"
               onClick={handleUndo}
-              className="text-[11px] px-2.5 py-1 rounded-lg"
-              style={{ background: 'var(--surface)', color: 'var(--muted)' }}
+              className="ht-btn !text-[11px] !px-2.5 !py-1 inline-flex items-center gap-1"
             >
+              <UiIcon name="undo" size={12} />
               {t('common.undo')}
             </button>
           )}
@@ -270,14 +350,15 @@ export default function HabitCard({ habit, selectedDate }: Props) {
             <button
               type="button"
               onClick={handleToggleSkip}
-              className="text-[11px] px-2.5 py-1 rounded-lg font-medium"
+              className="ht-btn !text-[11px] !px-2.5 !py-1 inline-flex items-center gap-1"
               style={
                 skipped
-                  ? { background: 'rgba(245, 158, 11, 0.18)', color: '#d97706' }
-                  : { background: 'var(--surface)', color: 'var(--muted)' }
+                  ? { background: 'rgba(234, 88, 12, 0.14)', color: 'var(--orange)', borderColor: 'rgba(234, 88, 12, 0.3)' }
+                  : undefined
               }
               title={skipped ? t('habitCard.unleave') : t('habitCard.leaveTitle')}
             >
+              <UiIcon name="shield" size={12} />
               {skipped ? t('habitCard.unleave') : t('habitCard.leave')}
             </button>
           )}
@@ -285,14 +366,16 @@ export default function HabitCard({ habit, selectedDate }: Props) {
             <button
               type="button"
               onClick={handleOpenNote}
-              className="text-[11px] px-2.5 py-1 rounded-lg font-medium"
-              style={{
-                background: note ? 'var(--accent-soft)' : 'var(--surface)',
-                color: note ? 'var(--accent)' : 'var(--muted)',
-              }}
+              className="ht-btn !text-[11px] !px-2.5 !py-1 inline-flex items-center gap-1"
+              style={
+                note
+                  ? { background: 'var(--accent-soft)', color: 'var(--accent)', borderColor: 'var(--accent-border)' }
+                  : undefined
+              }
               title={t('habitCard.noteTitle')}
             >
-              📝 {note ? t('habitCard.editNote') : t('habitCard.addNote')}
+              <UiIcon name="note" size={12} />
+              {note ? t('habitCard.editNote') : t('habitCard.addNote')}
             </button>
           )}
         </div>
@@ -305,7 +388,7 @@ export default function HabitCard({ habit, selectedDate }: Props) {
           className="mt-2.5 px-2.5 py-1.5 rounded-lg text-[11px] flex items-center gap-1.5 truncate"
           style={{ background: 'var(--surface)', color: 'var(--text-2)' }}
         >
-          <span className="shrink-0">📝</span>
+          <UiIcon name="note" size={12} className="shrink-0 opacity-70" />
           <span className="truncate">{note}</span>
         </div>
       )}
@@ -349,19 +432,19 @@ export default function HabitCard({ habit, selectedDate }: Props) {
       {activePomo && (
         <div className="mt-3">
           <div className="flex items-center justify-between text-[11px] mb-1">
-            <span style={{ color: activePomo.pausedAt ? '#f59e0b' : activePomo.isBreak ? '#10b981' : 'var(--accent)' }}>
+            <span style={{ color: activePomo.pausedAt ? 'var(--orange)' : activePomo.isBreak ? 'var(--green)' : 'var(--accent)' }}>
               {activePomo.pausedAt
                 ? t('habitCard.pomoPaused')
                 : activePomo.isBreak
                   ? t('habitCard.pomoBreak')
                   : t('habitCard.pomoWork')}
             </span>
-            <span className="tabular-nums" style={{ color: 'var(--muted)' }}>{fmtTime(pomoRemaining)}</span>
+            <span className="ht-num" style={{ color: 'var(--muted)' }}>{fmtTime(pomoRemaining)}</span>
           </div>
-          <div className="h-1.5 rounded-full overflow-hidden" style={{ background: activePomo.isBreak ? 'var(--break-grad-2)' : 'var(--work-grad-2)' }}>
+          <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--surface-2)' }}>
             <div
               className="h-full rounded-full transition-all duration-1000 ease-linear"
-              style={{ width: `${pomoPct}%`, background: activePomo.isBreak ? '#10b981' : 'var(--accent)' }}
+              style={{ width: `${pomoPct}%`, background: activePomo.isBreak ? 'var(--green)' : 'var(--accent)' }}
             />
           </div>
         </div>

@@ -6,6 +6,7 @@ import type { Habit } from '../types';
 import HabitForm, { type HabitFormSaveData } from '../components/HabitForm';
 import EmptyState from '../components/EmptyState';
 import ConfirmDialog from '../components/ConfirmDialog';
+import { HabitIcon, UiIcon } from '../components/AppIcon';
 import { normalizeHabitColor } from '../utils/colors';
 import {
   formatFrequencyLabel,
@@ -50,7 +51,7 @@ export default function HabitsPage() {
       <div className="ht-wrap">
         <div className="flex items-center gap-3 mb-4">
           <h1 className="ht-title">{t('habits.title')}</h1>
-          <p className="ht-sub flex-1">{t('habits.activeCount', { count: activeHabits.length })}</p>
+          <p className="ht-sub flex-1 ht-num">{t('habits.activeCount', { count: activeHabits.length })}</p>
           <button onClick={handleNew} className="ht-btn-primary">{t('common.new')}</button>
         </div>
 
@@ -64,6 +65,7 @@ export default function HabitsPage() {
           <div className={`space-y-2.5 ${formOpen ? 'hidden' : ''}`}>
             {activeHabits.map((h, idx) => {
               const timeMeta = getTimeOfDayMeta(getHabitTimeOfDay(h), lang);
+              const accent = normalizeHabitColor(h.color);
               const skipTag = h.frequency.type === 'daily'
                 ? (h.excludeHolidays && !isEn
                     ? t('habits.skipRestTag')
@@ -86,36 +88,45 @@ export default function HabitsPage() {
                   className="flex items-center gap-3 cursor-pointer"
                 >
                   <div
-                    className="w-11 h-11 rounded-xl flex items-center justify-center text-xl shrink-0 overflow-hidden"
-                    style={{ background: normalizeHabitColor(h.color) }}
+                    className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 overflow-hidden"
+                    style={{
+                      background: `${accent}18`,
+                      color: accent,
+                      border: `1px solid ${accent}30`,
+                    }}
                   >
-                    {h.iconImage ? (
-                      <img src={h.iconImage} className="w-full h-full object-cover" alt="" />
-                    ) : (
-                      <span>{h.emoji}</span>
-                    )}
+                    <HabitIcon emoji={h.emoji} iconImage={h.iconImage} size={19} />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <h3 className="font-semibold text-sm truncate" style={{ color: 'var(--text)' }}>{h.name}</h3>
+                      <h3 className="font-semibold text-[14px] truncate" style={{ color: 'var(--text)' }}>{h.name}</h3>
                       {h.timeOfDay && h.timeOfDay !== 'anytime' && (
                         <span
-                          className="text-[10px] px-1.5 py-0.5 rounded-full shrink-0"
+                          className="text-[10px] px-1.5 py-0.5 rounded-md shrink-0 font-medium"
                           style={{ background: 'var(--surface)', color: 'var(--muted)' }}
                         >
-                          {timeMeta.icon} {timeMeta.label}
+                          {timeMeta.label}
                         </span>
                       )}
                     </div>
-                    <p className="text-[11px] mt-0.5 truncate" style={{ color: 'var(--muted)' }}>
-                      {formatFrequencyLabel(h, lang)}
-                      {skipTag}
-                      {h.usePomodoro ? ` · 🍅${h.pomodoroMinutes ?? 25}${t('common.minutes')}` : ''}
-                      {h.unit ? t('habits.perCheckin', { amount: h.amountPerCheckin ?? 1, unit: h.unit }) : ''}
-                      {h.reminder?.enabled ? ` · ⏰${h.reminder.time}` : ''}
+                    <p className="text-[11px] mt-0.5 truncate flex items-center gap-1.5 ht-num" style={{ color: 'var(--muted)' }}>
+                      <span>{formatFrequencyLabel(h, lang)}{skipTag}</span>
+                      {h.usePomodoro && (
+                        <span className="inline-flex items-center gap-0.5">
+                          <UiIcon name="clock" size={11} />
+                          {h.pomodoroMinutes ?? 25}{t('common.minutes')}
+                        </span>
+                      )}
+                      {h.unit && <span>{t('habits.perCheckin', { amount: h.amountPerCheckin ?? 1, unit: h.unit })}</span>}
+                      {h.reminder?.enabled && (
+                        <span className="inline-flex items-center gap-0.5">
+                          <UiIcon name="bell" size={10} />
+                          {h.reminder.time}
+                        </span>
+                      )}
                     </p>
                   </div>
-                  <span className="text-base shrink-0" style={{ color: 'var(--muted-2)' }}>›</span>
+                  <UiIcon name="chevron-right" size={16} className="shrink-0 opacity-45" />
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-1.5 mt-3 pt-2.5 border-t border-[var(--border)]">
@@ -123,20 +134,20 @@ export default function HabitsPage() {
                     <button
                       onClick={() => moveHabit(h.id, -1)}
                       disabled={idx === 0}
-                      className="ht-btn !px-2 !py-1 !text-[11px] disabled:opacity-35"
+                      className="ht-btn !px-2 !py-1 disabled:opacity-30 inline-flex items-center"
                       aria-label={t('habits.moveUp')}
                       title={t('habits.moveUp')}
                     >
-                      ↑
+                      <UiIcon name="arrow-up" size={13} />
                     </button>
                     <button
                       onClick={() => moveHabit(h.id, 1)}
                       disabled={idx === activeHabits.length - 1}
-                      className="ht-btn !px-2 !py-1 !text-[11px] disabled:opacity-35"
+                      className="ht-btn !px-2 !py-1 disabled:opacity-30 inline-flex items-center"
                       aria-label={t('habits.moveDown')}
                       title={t('habits.moveDown')}
                     >
-                      ↓
+                      <UiIcon name="arrow-down" size={13} />
                     </button>
                   </div>
                   <div className="flex flex-wrap items-center gap-1">
@@ -160,8 +171,8 @@ export default function HabitsPage() {
                     </button>
                     <button
                       onClick={() => setDeletingId(h.id)}
-                      className="text-[11px] px-2 py-1 rounded-lg text-red-500 border border-red-200/60 whitespace-nowrap"
-                      style={{ background: 'rgba(239,68,68,.08)' }}
+                      className="text-[11px] px-2 py-1 rounded-lg whitespace-nowrap font-medium"
+                      style={{ color: 'var(--red)', background: 'rgba(220,38,38,.09)', border: '1px solid rgba(220,38,38,.2)' }}
                     >
                       {t('common.delete')}
                     </button>
@@ -176,8 +187,13 @@ export default function HabitsPage() {
                 <h2 className="text-xs font-medium mb-2" style={{ color: 'var(--muted)' }}>{t('habits.archivedSection')}</h2>
                 <div className="space-y-2">
                   {archivedHabits.map((h) => (
-                    <div key={h.id} className="ht-surface p-3.5 flex items-center gap-3 opacity-70">
-                      <span className="text-xl">{h.emoji}</span>
+                    <div key={h.id} className="ht-surface p-3.5 flex items-center gap-3 opacity-75">
+                      <div
+                        className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
+                        style={{ background: 'var(--surface-2)', color: 'var(--muted)' }}
+                      >
+                        <HabitIcon emoji={h.emoji} iconImage={h.iconImage} size={17} />
+                      </div>
                       <div
                         role="button"
                         tabIndex={0}
@@ -200,8 +216,8 @@ export default function HabitsPage() {
                       </button>
                       <button
                         onClick={() => setDeletingId(h.id)}
-                        className="text-xs px-2.5 py-1 rounded-lg text-red-500 border border-red-200/60"
-                        style={{ background: 'rgba(239,68,68,.08)' }}
+                        className="text-xs px-2.5 py-1 rounded-lg font-medium"
+                        style={{ color: 'var(--red)', background: 'rgba(220,38,38,.09)', border: '1px solid rgba(220,38,38,.2)' }}
                       >
                         {t('common.delete')}
                       </button>

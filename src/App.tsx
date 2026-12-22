@@ -34,9 +34,17 @@ function AppContent() {
   if (loading) {
     return (
       <div className="min-h-dvh flex items-center justify-center" style={{ background: 'var(--bg)' }}>
-        <div className="text-center">
-          <div className="text-4xl mb-2">🍅</div>
-          <p className="text-xs" style={{ color: 'var(--muted)' }}>{t('common.loading')}</p>
+        <div className="flex flex-col items-center gap-3">
+          <div
+            className="w-12 h-12 rounded-2xl flex items-center justify-center animate-pulse"
+            style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--accent-border)' }}
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="m8.5 12.2 2.4 2.4 4.8-5.2" />
+            </svg>
+          </div>
+          <p className="text-xs font-medium" style={{ color: 'var(--muted)' }}>{t('common.loading')}</p>
         </div>
       </div>
     );

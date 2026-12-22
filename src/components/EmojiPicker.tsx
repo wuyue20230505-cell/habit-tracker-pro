@@ -1,6 +1,7 @@
-// 精简预设图标：养成好习惯与戒除目标完全区分，每个图标带清晰框线
+// 精简预设图标：养成好习惯与戒除目标完全区分，底层保持 Emoji 键值兼容，视觉升级为统一矢量图标
 
 import { useI18n } from '../i18n';
+import { HabitIcon } from './AppIcon';
 
 export type EmojiVariant = 'habit' | 'build' | 'quit';
 
@@ -32,11 +33,13 @@ interface Props {
 export default function EmojiPicker({ value, onChange, variant = 'habit', hideLabel = false }: Props) {
   const { t } = useI18n();
   const emojis = getEmojisForVariant(variant);
+  const isQuit = variant === 'quit';
+
   return (
     <div>
       {!hideLabel && (
         <label className="block text-sm font-medium text-[var(--text-2)] mb-2">
-          {variant === 'quit' ? t('habitForm.quitIconLabel') : t('habitForm.iconLabel')}
+          {isQuit ? t('habitForm.quitIconLabel') : t('habitForm.iconLabel')}
         </label>
       )}
       <div className="grid grid-cols-6 gap-2">
@@ -47,13 +50,23 @@ export default function EmojiPicker({ value, onChange, variant = 'habit', hideLa
               key={e}
               type="button"
               onClick={() => onChange(e)}
-              className={`h-11 flex items-center justify-center text-xl rounded-xl border transition-all ${
+              className="h-11 flex items-center justify-center rounded-xl border transition-all"
+              style={
                 selected
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] ring-2 ring-[var(--accent)]/35 scale-105 shadow-sm'
-                  : 'border-[var(--border-2)] bg-[var(--surface)] hover:bg-[var(--surface-2)]'
-              }`}
+                  ? {
+                      borderColor: isQuit ? 'var(--orange)' : 'var(--accent)',
+                      background: isQuit ? 'rgba(234, 88, 12, 0.12)' : 'var(--accent-soft)',
+                      color: isQuit ? 'var(--orange)' : 'var(--accent)',
+                      transform: 'scale(1.04)',
+                    }
+                  : {
+                      borderColor: 'var(--border)',
+                      background: 'var(--surface)',
+                      color: 'var(--text-2)',
+                    }
+              }
             >
-              {e}
+              <HabitIcon emoji={e} size={20} />
             </button>
           );
         })}

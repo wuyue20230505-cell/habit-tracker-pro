@@ -7,6 +7,7 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { useApp } from '../context/AppContext';
 import { useI18n } from '../i18n';
 import GoalForm from '../components/GoalForm';
+import { HabitIcon, UiIcon } from '../components/AppIcon';
 import { showToast } from '../utils/toast';
 import { today } from '../utils/date';
 import {
@@ -77,7 +78,7 @@ export default function GoalsPage() {
         {/* 头部 */}
         <div className="flex items-center gap-3 mb-4">
           <h1 className="ht-title">{t('goals.title')}</h1>
-          <p className="ht-sub flex-1">{t('goals.activeCount', { count: activeCount })}</p>
+          <p className="ht-sub flex-1 ht-num">{t('goals.activeCount', { count: activeCount })}</p>
           <button onClick={() => setShowForm(true)} className="ht-btn-primary">{t('common.new')}</button>
         </div>
 
@@ -87,7 +88,7 @@ export default function GoalsPage() {
             <button
               key={item.key}
               onClick={() => setTab(item.key)}
-              className={`ht-tab ${tab === item.key ? 'ht-tab-active' : ''}`}
+              className={`ht-tab ht-num ${tab === item.key ? 'ht-tab-active' : ''}`}
             >
               {item.label} {item.count}
             </button>
@@ -96,9 +97,14 @@ export default function GoalsPage() {
 
         {/* 目标列表 */}
         {goals.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 mt-24">
-            <span className="text-5xl opacity-60">🎯</span>
-            <span className="text-sm" style={{ color: 'var(--text-2)' }}>
+          <div className="flex flex-col items-center gap-3 mt-20">
+            <div
+              className="w-16 h-16 rounded-2xl flex items-center justify-center"
+              style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--muted)' }}
+            >
+              <UiIcon name="goals" size={28} />
+            </div>
+            <span className="text-xs" style={{ color: 'var(--muted)' }}>
               {tab === 'active'
                 ? t('goals.emptyActive')
                 : tab === 'completed'
@@ -136,68 +142,63 @@ export default function GoalsPage() {
                 <button
                   key={g.id}
                   onClick={() => navigate(`/goals/${g.id}`)}
-                  className={`flex items-center gap-3 p-4 rounded-2xl text-left transition-all active:scale-[0.99] ${
+                  className={`ht-card flex items-center gap-3 p-3.5 text-left transition-all ${
                     g.status === 'abandoned' ? 'opacity-55' : ''
                   }`}
-                  style={{
-                    background: 'var(--card)',
-                    border: '1px solid var(--border)',
-                    boxShadow: '0 2px 8px rgba(180,150,90,.06)',
-                  }}
                 >
-                  {/* 图标 */}
+                  {/* 矢量徽章图标 */}
                   <div
-                    className="w-11 h-11 rounded-xl flex items-center justify-center text-xl shrink-0 overflow-hidden"
-                    style={{ background: catColor + '22' }}
+                    className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 overflow-hidden"
+                    style={{
+                      background: `${catColor}18`,
+                      color: catColor,
+                      border: `1px solid ${catColor}30`,
+                    }}
                   >
-                    {g.iconImage ? (
-                      <img src={g.iconImage} className="w-full h-full object-cover" alt="" />
-                    ) : (
-                      <span>{g.emoji}</span>
-                    )}
+                    <HabitIcon emoji={g.emoji} iconImage={g.iconImage} size={19} />
                   </div>
 
                   {/* 信息 */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5 mb-1.5">
-                      <span className="font-semibold text-sm truncate" style={{ color: 'var(--text)' }}>{g.name}</span>
+                      <span className="font-semibold text-[14px] truncate" style={{ color: 'var(--text)' }}>{g.name}</span>
                       {mode !== 'build' && (
                         <span
-                          className="text-[10px] px-1.5 py-0.5 rounded shrink-0"
+                          className="text-[10px] px-1.5 py-0.5 rounded-md shrink-0 font-medium"
                           style={{
-                            color: mode === 'quit-quota' ? '#6366f1' : '#f97316',
-                            background: mode === 'quit-quota' ? 'rgba(99,102,241,.12)' : 'rgba(249,115,22,.12)',
+                            color: mode === 'quit-quota' ? 'var(--accent)' : 'var(--orange)',
+                            background: mode === 'quit-quota' ? 'var(--accent-soft)' : 'rgba(234, 88, 12, 0.12)',
                           }}
                         >
                           {goalModeLabel(g, lang)}
                         </span>
                       )}
                       <span
-                        className="text-[10px] px-1.5 py-0.5 rounded-full text-white shrink-0"
-                        style={{ background: catColor }}
+                        className="text-[10px] px-1.5 py-0.5 rounded-md shrink-0 font-medium"
+                        style={{ background: `${catColor}1c`, color: catColor }}
                       >
                         {getGoalCategoryLabel(g.category, lang)}
                       </span>
                     </div>
 
                     {/* 进度条 */}
-                    <div className="h-1.5 rounded-full overflow-hidden mb-1.5" style={{ background: 'var(--border)' }}>
+                    <div className="h-1.5 rounded-full overflow-hidden mb-1.5" style={{ background: 'var(--surface-2)' }}>
                       <div
                         className="h-full rounded-full transition-all"
-                        style={{ width: `${pct}%`, background: exceeded ? '#ef4444' : catColor }}
+                        style={{ width: `${pct}%`, background: exceeded ? 'var(--red)' : catColor }}
                       />
                     </div>
 
-                    <div className="flex items-center gap-2 text-[11px]">
-                      <span className="font-semibold" style={{ color: '#6366f1' }}>{line}</span>
+                    <div className="flex items-center gap-2 text-[11px] ht-num">
+                      <span className="font-semibold" style={{ color: 'var(--accent)' }}>{line}</span>
                       <div className="flex items-center gap-1 flex-1 justify-end min-w-0">
                         {exceeded && (
-                          <span className="text-red-500 px-1 py-0.5 rounded" style={{ background: 'rgba(239,68,68,.1)' }}>
+                          <span className="px-1.5 py-0.5 rounded-md font-medium" style={{ color: 'var(--red)', background: 'rgba(220,38,38,.12)' }}>
                             {t('goals.badgeExceeded')}
                           </span>
                         )}
                         {overdue && !exceeded && (
-                          <span className="text-red-500 px-1 py-0.5 rounded" style={{ background: 'rgba(239,68,68,.1)' }}>
+                          <span className="px-1.5 py-0.5 rounded-md font-medium" style={{ color: 'var(--red)', background: 'rgba(220,38,38,.12)' }}>
                             {t('goals.badgeOverdue')}
                           </span>
                         )}
@@ -206,7 +207,7 @@ export default function GoalsPage() {
                     </div>
                   </div>
 
-                  <span className="text-xl shrink-0" style={{ color: 'var(--muted-2)' }}>›</span>
+                  <UiIcon name="chevron-right" size={16} className="shrink-0 opacity-45" />
                 </button>
               );
             })}

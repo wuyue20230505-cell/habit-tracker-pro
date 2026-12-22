@@ -1,4 +1,4 @@
-// 设置中心：外观与 4 套温润纸感主题 / 音效震动 / 专注防熄屏 / 每周起始日 / 语言实时切换 / 云同步联动
+// 设置中心：外观与主题 / 音效震动 / 专注防熄屏 / 每周起始日 / 语言实时切换 / 云同步联动
 
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
@@ -7,6 +7,7 @@ import { resolveWeekStartsOn } from '../config/app';
 import { useI18n } from '../i18n';
 import { isWakeLockSupported } from '../hooks/useWakeLock';
 import { COLOR_THEMES, getColorThemeDisplay } from '../utils/theme';
+import { UiIcon, type UiIconName } from '../components/AppIcon';
 import type { AppLanguage, ColorTheme, ThemeMode, WeekStartDay } from '../types';
 
 function ToggleSwitch({
@@ -67,6 +68,13 @@ export default function SettingsPage() {
     updateSettings({ language: next });
   };
 
+  const serviceLinks: { icon: UiIconName; title: string; sub: string; to: string }[] = [
+    { icon: 'cloud', title: t('settings.linkBackupTitle'), sub: t('settings.linkBackupSub'), to: '/backup' },
+    { icon: 'focus', title: t('settings.linkPomoTitle'), sub: t('settings.linkPomoSub'), to: '/pomodoro' },
+    { icon: 'feedback', title: t('settings.linkFeedbackTitle'), sub: t('settings.linkFeedbackSub'), to: '/feedback' },
+    { icon: 'lock', title: t('settings.linkPrivacyTitle'), sub: t('settings.linkPrivacySub'), to: '/privacy' },
+  ];
+
   return (
     <div className="ht-page">
       <div className="ht-wrap">
@@ -76,13 +84,14 @@ export default function SettingsPage() {
               if ((window.history.state as { idx?: number } | null)?.idx) navigate(-1);
               else navigate('/checkin');
             }}
-            className="text-sm font-medium hover:underline"
+            className="inline-flex items-center gap-1 text-sm font-medium"
             style={{ color: 'var(--text-2)' }}
           >
-            ← {t('common.back')}
+            <UiIcon name="chevron-left" size={16} />
+            {t('common.back')}
           </button>
           <span
-            className="text-[11px] px-2.5 py-1 rounded-full"
+            className="text-[11px] px-2.5 py-1 rounded-full font-medium"
             style={{
               background: user ? 'var(--accent-soft)' : 'var(--surface)',
               color: user ? 'var(--accent)' : 'var(--muted)',
@@ -96,7 +105,7 @@ export default function SettingsPage() {
         <h1 className="ht-title mb-1">{t('settings.title')}</h1>
         <p className="ht-sub mb-4">{t('settings.subtitle')}</p>
 
-        {/* 1. 外观与纸感主题 */}
+        {/* 1. 外观与主题 */}
         <div className="ht-card p-4 mb-3">
           <h2 className="text-sm font-bold mb-3" style={{ color: 'var(--text)' }}>
             {t('settings.appearanceTitle')}
@@ -120,7 +129,7 @@ export default function SettingsPage() {
                   className="py-2 rounded-xl text-xs font-semibold border transition-colors"
                   style={
                     active
-                      ? { background: 'var(--accent)', color: '#fff', borderColor: 'var(--accent)' }
+                      ? { background: 'var(--accent)', color: 'var(--accent-fg)', borderColor: 'var(--accent)' }
                       : { background: 'var(--surface)', color: 'var(--text-2)', borderColor: 'var(--border)' }
                   }
                 >
@@ -130,7 +139,7 @@ export default function SettingsPage() {
             })}
           </div>
 
-          {/* 4 套纸感配色 */}
+          {/* 4 套主题配色 */}
           <div className="grid grid-cols-2 gap-2.5">
             {COLOR_THEMES.map((themeOpt) => {
               const active = colorTheme === themeOpt.id;
@@ -149,7 +158,7 @@ export default function SettingsPage() {
                   <div className="flex items-center justify-between mb-1.5">
                     <div className="flex items-center gap-1.5">
                       <span
-                        className="w-5 h-5 rounded-full border border-black/10"
+                        className="w-5 h-5 rounded-full border border-black/15"
                         style={{ background: themeOpt.paperSwatch }}
                       />
                       <span
@@ -158,9 +167,7 @@ export default function SettingsPage() {
                       />
                     </div>
                     {active && (
-                      <span className="text-xs font-bold" style={{ color: 'var(--accent)' }}>
-                        ✓
-                      </span>
+                      <UiIcon name="check" size={14} strokeWidth={2.4} className="text-[var(--accent)]" />
                     )}
                   </div>
                   <div className="text-xs font-semibold" style={{ color: 'var(--text)' }}>
@@ -259,7 +266,7 @@ export default function SettingsPage() {
                     className="py-2 rounded-xl text-xs font-semibold border transition-colors"
                     style={
                       active
-                        ? { background: 'var(--accent)', color: '#fff', borderColor: 'var(--accent)' }
+                        ? { background: 'var(--accent)', color: 'var(--accent-fg)', borderColor: 'var(--accent)' }
                         : { background: 'var(--surface)', color: 'var(--text-2)', borderColor: 'var(--border)' }
                     }
                   >
@@ -308,7 +315,7 @@ export default function SettingsPage() {
                   className="py-2 rounded-xl text-xs font-semibold border transition-colors"
                   style={
                     active
-                      ? { background: 'var(--accent)', color: '#fff', borderColor: 'var(--accent)' }
+                      ? { background: 'var(--accent)', color: 'var(--accent-fg)', borderColor: 'var(--accent)' }
                       : { background: 'var(--surface)', color: 'var(--text-2)', borderColor: 'var(--border)' }
                   }
                 >
@@ -324,12 +331,7 @@ export default function SettingsPage() {
 
         {/* 5. 常用服务与联动入口 */}
         <div className="ht-card overflow-hidden mb-4">
-          {[
-            { icon: '☁️', title: t('settings.linkBackupTitle'), sub: t('settings.linkBackupSub'), to: '/backup' },
-            { icon: '🍅', title: t('settings.linkPomoTitle'), sub: t('settings.linkPomoSub'), to: '/pomodoro' },
-            { icon: '💬', title: t('settings.linkFeedbackTitle'), sub: t('settings.linkFeedbackSub'), to: '/feedback' },
-            { icon: '🔒', title: t('settings.linkPrivacyTitle'), sub: t('settings.linkPrivacySub'), to: '/privacy' },
-          ].map((item, idx) => (
+          {serviceLinks.map((item, idx) => (
             <button
               key={item.to}
               type="button"
@@ -339,7 +341,12 @@ export default function SettingsPage() {
               }`}
             >
               <div className="flex items-center gap-3 min-w-0">
-                <span className="text-lg shrink-0">{item.icon}</span>
+                <span
+                  className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                  style={{ background: 'var(--surface)', color: 'var(--text-2)', border: '1px solid var(--border)' }}
+                >
+                  <UiIcon name={item.icon} size={16} />
+                </span>
                 <div className="min-w-0">
                   <div className="text-sm font-medium truncate" style={{ color: 'var(--text)' }}>
                     {item.title}
@@ -349,7 +356,7 @@ export default function SettingsPage() {
                   </div>
                 </div>
               </div>
-              <span className="text-base shrink-0" style={{ color: 'var(--muted-2)' }}>›</span>
+              <UiIcon name="chevron-right" size={16} className="shrink-0 opacity-45" />
             </button>
           ))}
         </div>

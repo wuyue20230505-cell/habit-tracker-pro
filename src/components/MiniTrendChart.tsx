@@ -80,7 +80,7 @@ export default function MiniTrendChart({ data, color, unit, minStep = 1 }: Props
       <svg width={width} height={height} className="block" role="img">
         <defs>
           <linearGradient id={`fill-${gradId}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={color} stopOpacity={0.18} />
+            <stop offset="0%" stopColor={color} stopOpacity={0.22} />
             <stop offset="100%" stopColor={color} stopOpacity={0.02} />
           </linearGradient>
         </defs>
@@ -90,26 +90,26 @@ export default function MiniTrendChart({ data, color, unit, minStep = 1 }: Props
           const y = pad.top + ph - (ph / tickCount) * i;
           return (
             <g key={i}>
-              <line x1={pad.left} y1={y} x2={width - pad.right} y2={y} stroke="#f0e4c8" strokeWidth={0.5} />
-              <text x={pad.left - 6} y={y} textAnchor="end" dominantBaseline="middle" fontSize={9} fill="#b8a680">
+              <line x1={pad.left} y1={y} x2={width - pad.right} y2={y} stroke="var(--border)" strokeWidth={0.75} />
+              <text x={pad.left - 6} y={y} textAnchor="end" dominantBaseline="middle" fontSize={9} fill="var(--muted)">
                 {i * step}
               </text>
             </g>
           );
         })}
-        <text x={2} y={pad.top - 8} fontSize={9} fill="#b8a680">{unit}</text>
+        <text x={2} y={pad.top - 8} fontSize={9} fill="var(--muted)">{unit}</text>
 
         {area && <path d={area} fill={`url(#fill-${gradId})`} />}
         {line && <path d={line} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" />}
 
         {points.map((p, i) => (
-          <circle key={i} cx={p.x} cy={p.y} r={3} fill={color} />
+          <circle key={i} cx={p.x} cy={p.y} r={2.5} fill={color} />
         ))}
 
         {data.map((d, i) => {
           if (i % 5 !== 0) return null;
           return (
-            <text key={i} x={points[i].x} y={height - 4} textAnchor="middle" fontSize={10} fill="#b8a680">
+            <text key={i} x={points[i].x} y={height - 4} textAnchor="middle" fontSize={10} fill="var(--muted)">
               {d.label}
             </text>
           );

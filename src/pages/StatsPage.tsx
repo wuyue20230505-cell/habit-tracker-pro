@@ -7,6 +7,7 @@ import { resolveWeekStartsOn } from '../config/app';
 import { useI18n } from '../i18n';
 import MiniTrendChart from '../components/MiniTrendChart';
 import MiniBars from '../components/MiniBars';
+import { HabitIcon, UiIcon, type UiIconName } from '../components/AppIcon';
 import { getMonthName, getWeekRange, shiftDate, today } from '../utils/date';
 import { calcStreak, buildSkipPredicate } from '../utils/streak';
 import { goalMet } from '../utils/goals';
@@ -18,7 +19,7 @@ import {
   hasHistoricalPerfectWeek,
 } from '../utils/stats';
 
-/** 图表标题 + 左右翻页箭头：左 ◀ 更早，右 ▶ 更新 */
+/** 图表标题 + 左右翻页箭头：左更早，右更新 */
 function ChartHead({
   title,
   offset,
@@ -34,24 +35,24 @@ function ChartHead({
 }) {
   return (
     <div className="flex items-center justify-between mb-2 mt-1">
-      <h2 className="text-sm font-semibold" style={{ color: 'var(--muted)' }}>{title}</h2>
-      <div className="flex items-center gap-2">
+      <h2 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>{title}</h2>
+      <div className="flex items-center gap-1">
         <button
           onClick={() => onOffset(offset + 1)}
-          className="text-xs px-1.5 py-0.5"
+          className="ht-icon-btn !w-7 !h-7"
           style={{ color: 'var(--accent)' }}
           aria-label={earlierLabel}
         >
-          ◀
+          <UiIcon name="chevron-left" size={15} />
         </button>
         <button
           onClick={() => onOffset(Math.max(0, offset - 1))}
           disabled={offset === 0}
-          className="text-xs px-1.5 py-0.5"
-          style={{ color: offset === 0 ? 'var(--muted-2)' : 'var(--accent)' }}
+          className="ht-icon-btn !w-7 !h-7 disabled:opacity-25"
+          style={{ color: 'var(--accent)' }}
           aria-label={newerLabel}
         >
-          ▶
+          <UiIcon name="chevron-right" size={15} />
         </button>
       </div>
     </div>
@@ -130,13 +131,13 @@ export default function StatsPage() {
     [weekReport.perfectDays, state.habits, state.checkins, todayStr, weekStartsOn],
   );
 
-  const achievements = [
-    { id: 'week', icon: '🏅', name: t('stats.ach.weekName'), desc: t('stats.ach.weekDesc'), earned: everPerfectWeek },
-    { id: 'streak7', icon: '🔥', name: t('stats.ach.streak7Name'), desc: t('stats.ach.streak7Desc'), earned: maxStreak >= 7 },
-    { id: 'streak30', icon: '💎', name: t('stats.ach.streak30Name'), desc: t('stats.ach.streak30Desc'), earned: maxStreak >= 30 },
-    { id: 'check100', icon: '💯', name: t('stats.ach.check100Name'), desc: t('stats.ach.check100Desc'), earned: realCheckins.length >= 100 },
-    { id: 'pomo10', icon: '⏱️', name: t('stats.ach.pomo10Name'), desc: t('stats.ach.pomo10Desc'), earned: totalPomodoroMinutes >= 600 },
-    { id: 'goal1', icon: '🎯', name: t('stats.ach.goal1Name'), desc: t('stats.ach.goal1Desc'), earned: goalsMetCount >= 1 },
+  const achievements: { id: string; icon: UiIconName; name: string; desc: string; earned: boolean }[] = [
+    { id: 'week', icon: 'award', name: t('stats.ach.weekName'), desc: t('stats.ach.weekDesc'), earned: everPerfectWeek },
+    { id: 'streak7', icon: 'flame', name: t('stats.ach.streak7Name'), desc: t('stats.ach.streak7Desc'), earned: maxStreak >= 7 },
+    { id: 'streak30', icon: 'gem', name: t('stats.ach.streak30Name'), desc: t('stats.ach.streak30Desc'), earned: maxStreak >= 30 },
+    { id: 'check100', icon: 'checkin', name: t('stats.ach.check100Name'), desc: t('stats.ach.check100Desc'), earned: realCheckins.length >= 100 },
+    { id: 'pomo10', icon: 'stopwatch', name: t('stats.ach.pomo10Name'), desc: t('stats.ach.pomo10Desc'), earned: totalPomodoroMinutes >= 600 },
+    { id: 'goal1', icon: 'goals', name: t('stats.ach.goal1Name'), desc: t('stats.ach.goal1Desc'), earned: goalsMetCount >= 1 },
   ];
 
   const checkinByDate = useMemo(() => {
@@ -218,42 +219,52 @@ export default function StatsPage() {
   return (
     <div className="ht-page">
       <div className="ht-wrap">
-        <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center justify-between mb-3.5">
           <h1 className="ht-title">{t('stats.title')}</h1>
         </div>
 
-        {/* 排行榜 */}
+        {/* 排行榜：克制精致的瑞士/Linear 卡片 */}
         <button
           onClick={() => navigate('/leaderboard')}
-          className="w-full flex items-center justify-between rounded-2xl px-4 py-3 mb-3 text-white active:scale-[0.99] transition-transform"
-          style={{
-            background: 'linear-gradient(135deg,#fbbf24,#f59e0b)',
-            boxShadow: '0 4px 14px rgba(245,158,11,.35)',
-          }}
+          className="w-full ht-card flex items-center justify-between px-4 py-3.5 mb-2.5 text-left"
+          style={{ background: 'var(--accent-soft)', borderColor: 'var(--accent-border)' }}
         >
-          <span className="flex items-center gap-2.5">
-            <span className="text-2xl leading-none">🏆</span>
-            <span className="text-left leading-tight">
-              <span className="block text-[14px] font-bold">{t('stats.leaderboardTitle')}</span>
-              <span className="block text-[10px] opacity-90 mt-0.5">{t('stats.leaderboardDesc')}</span>
+          <span className="flex items-center gap-3 min-w-0">
+            <span
+              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+              style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+            >
+              <UiIcon name="trophy" size={18} />
+            </span>
+            <span className="text-left leading-tight min-w-0">
+              <span className="block text-[13.5px] font-bold truncate" style={{ color: 'var(--text)' }}>{t('stats.leaderboardTitle')}</span>
+              <span className="block text-[11px] mt-0.5 truncate" style={{ color: 'var(--muted)' }}>{t('stats.leaderboardDesc')}</span>
             </span>
           </span>
-          <span className="text-lg leading-none opacity-90">›</span>
+          <UiIcon name="chevron-right" size={16} className="shrink-0 opacity-60" />
         </button>
 
         {/* 数据备份入口卡片 */}
         <button
           onClick={() => navigate('/backup')}
-          className="w-full ht-card flex items-center justify-between gap-3 p-4 mb-3 text-left active:scale-[0.99] transition-transform"
+          className="w-full ht-card flex items-center justify-between gap-3 px-4 py-3.5 mb-3.5 text-left"
         >
-          <span className="min-w-0">
-            <span className="block text-[13px] font-semibold" style={{ color: 'var(--text)' }}>{t('stats.backupTitle')}</span>
-            <span className="block text-[11px] mt-0.5" style={{ color: 'var(--muted)' }}>
-              {t('stats.backupDesc')}
+          <span className="flex items-center gap-3 min-w-0">
+            <span
+              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+              style={{ background: 'var(--surface)', color: 'var(--text-2)', border: '1px solid var(--border)' }}
+            >
+              <UiIcon name="cloud" size={18} />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[13px] font-semibold truncate" style={{ color: 'var(--text)' }}>{t('stats.backupTitle')}</span>
+              <span className="block text-[11px] mt-0.5 truncate" style={{ color: 'var(--muted)' }}>
+                {t('stats.backupDesc')}
+              </span>
             </span>
           </span>
           <span
-            className="shrink-0 text-[11px] font-semibold px-2 py-1 rounded-lg"
+            className="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-lg"
             style={{ color: 'var(--accent)', background: 'var(--accent-soft)', border: '1px solid var(--accent-border)' }}
           >
             {t('stats.backupBtn')}
@@ -264,30 +275,30 @@ export default function StatsPage() {
         <div className="grid grid-cols-4 gap-2 mb-2">
           {statCards.map((c) => (
             <div key={c.label} className="ht-card py-3 text-center">
-              <div className="text-lg font-bold" style={{ color: 'var(--text)' }}>{c.num}</div>
+              <div className="text-base font-bold ht-num" style={{ color: 'var(--text)' }}>{c.num}</div>
               <div className="text-[10px] mt-0.5" style={{ color: 'var(--muted)' }}>{c.label}</div>
             </div>
           ))}
         </div>
         <div className="grid grid-cols-2 gap-2 mb-4">
           <div className="ht-card py-3 text-center">
-            <div className="text-lg font-bold" style={{ color: 'var(--text)' }}>{goalsMetCount}</div>
+            <div className="text-lg font-bold ht-num" style={{ color: 'var(--text)' }}>{goalsMetCount}</div>
             <div className="text-[10px]" style={{ color: 'var(--muted)' }}>{t('stats.goalsMet')}</div>
-            <div className="text-[9px] mt-0.5" style={{ color: 'var(--muted-2)' }}>
+            <div className="text-[9px] mt-0.5 ht-num" style={{ color: 'var(--muted-2)' }}>
               {t('stats.goalsSub', { exceeded: goalsExceeded, active: goalsActive })}
             </div>
           </div>
           <div className="ht-card py-3 text-center">
-            <div className="text-lg font-bold" style={{ color: 'var(--text)' }}>{Math.round(totalPomodoroMinutes / 60)}h</div>
+            <div className="text-lg font-bold ht-num" style={{ color: 'var(--text)' }}>{Math.round(totalPomodoroMinutes / 60)}h</div>
             <div className="text-[10px]" style={{ color: 'var(--muted)' }}>{t('stats.totalFocus')}</div>
-            <div className="text-[9px] mt-0.5" style={{ color: 'var(--muted-2)' }}>
+            <div className="text-[9px] mt-0.5 ht-num" style={{ color: 'var(--muted-2)' }}>
               {t('stats.totalFocusMins', { mins: totalPomodoroMinutes })}
             </div>
           </div>
         </div>
 
         {/* 本周战报 */}
-        <h2 className="text-sm font-semibold mb-2" style={{ color: 'var(--text)' }}>{t('stats.weekReport')}</h2>
+        <h2 className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: 'var(--muted)' }}>{t('stats.weekReport')}</h2>
         <div className="ht-card grid grid-cols-4 py-3 mb-4">
           {[
             { num: weekReport.perfectDays, label: t('stats.perfectDays') },
@@ -296,27 +307,35 @@ export default function StatsPage() {
             { num: maxStreak, label: t('stats.longestStreak') },
           ].map((s) => (
             <div key={s.label} className="text-center">
-              <div className="text-lg font-bold" style={{ color: 'var(--text)' }}>{s.num}</div>
+              <div className="text-lg font-bold ht-num" style={{ color: 'var(--text)' }}>{s.num}</div>
               <div className="text-[10px]" style={{ color: 'var(--muted)' }}>{s.label}</div>
             </div>
           ))}
         </div>
 
         {/* 成就 */}
-        <h2 className="text-sm font-semibold mb-2" style={{ color: 'var(--text)' }}>{t('stats.achievements')}</h2>
+        <h2 className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: 'var(--muted)' }}>{t('stats.achievements')}</h2>
         <div className="grid grid-cols-3 gap-2 mb-4">
           {achievements.map((a) => (
             <div
               key={a.id}
-              className="rounded-xl p-2.5 text-center"
+              className="rounded-xl p-3 text-center flex flex-col items-center"
               style={{
                 background: a.earned ? 'var(--accent-soft)' : 'var(--surface)',
                 border: `1px solid ${a.earned ? 'var(--accent-border)' : 'var(--border)'}`,
-                opacity: a.earned ? 1 : 0.6,
+                opacity: a.earned ? 1 : 0.55,
               }}
             >
-              <div className="text-xl">{a.icon}</div>
-              <div className="text-[11px] font-medium mt-0.5" style={{ color: 'var(--text)' }}>{a.name}</div>
+              <div
+                className="w-8 h-8 rounded-lg flex items-center justify-center mb-1.5"
+                style={{
+                  background: a.earned ? 'var(--accent)' : 'var(--surface-2)',
+                  color: a.earned ? 'var(--accent-fg)' : 'var(--muted)',
+                }}
+              >
+                <UiIcon name={a.icon} size={16} />
+              </div>
+              <div className="text-[11px] font-semibold" style={{ color: 'var(--text)' }}>{a.name}</div>
               <div className="text-[9px] mt-0.5 leading-tight" style={{ color: 'var(--muted)' }}>
                 {a.earned ? a.desc : t('stats.locked')}
               </div>
@@ -333,7 +352,7 @@ export default function StatsPage() {
           newerLabel={newerLabel}
         />
         <div className="ht-card px-2 py-3 mb-4" {...swipeHandlers(checkinTrendOffset, setCheckinTrendOffset)}>
-          <MiniTrendChart data={trend30} color="#6366f1" unit={t('stats.unitTimes')} minStep={1} />
+          <MiniTrendChart data={trend30} color="var(--accent)" unit={t('stats.unitTimes')} minStep={1} />
         </div>
 
         {/* 年度打卡柱状图 */}
@@ -357,7 +376,7 @@ export default function StatsPage() {
           newerLabel={newerLabel}
         />
         <div className="ht-card px-2 py-3 mb-4" {...swipeHandlers(pomoTrendOffset, setPomoTrendOffset)}>
-          <MiniTrendChart data={pomoTrend30} color="#10b981" unit={t('stats.unitMinutes')} minStep={5} />
+          <MiniTrendChart data={pomoTrend30} color="var(--green)" unit={t('stats.unitMinutes')} minStep={5} />
         </div>
 
         {/* 年度专注柱状图 */}
@@ -373,7 +392,7 @@ export default function StatsPage() {
         </div>
 
         {/* 习惯明细 */}
-        <h2 className="text-sm font-semibold mb-2" style={{ color: 'var(--text)' }}>{t('stats.habitBreakdown')}</h2>
+        <h2 className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: 'var(--muted)' }}>{t('stats.habitBreakdown')}</h2>
         {habitStats.length === 0 ? (
           <div className="ht-surface py-8 text-center mb-4">
             <div className="text-sm" style={{ color: 'var(--text-2)' }}>{t('stats.noData')}</div>
@@ -386,25 +405,25 @@ export default function StatsPage() {
                 key={habit.id}
                 type="button"
                 onClick={() => navigate(`/habits/${habit.id}`)}
-                className="w-full ht-card flex items-center gap-3 p-3 text-left active:scale-[0.99] transition-transform"
+                className="w-full ht-card flex items-center gap-3 p-3 text-left"
               >
                 <div
-                  className="w-9 h-9 rounded-lg flex items-center justify-center text-lg shrink-0 overflow-hidden"
-                  style={{ background: 'var(--surface-2)' }}
+                  className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 overflow-hidden"
+                  style={{ background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border)' }}
                 >
-                  {habit.iconImage ? <img src={habit.iconImage} className="w-full h-full object-cover" alt="" /> : habit.emoji}
+                  <HabitIcon emoji={habit.emoji} iconImage={habit.iconImage} size={18} />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-medium truncate" style={{ color: 'var(--text)' }}>{habit.name}</div>
-                  <div className="text-[10px] mt-0.5" style={{ color: 'var(--muted)' }}>
+                  <div className="text-sm font-semibold truncate" style={{ color: 'var(--text)' }}>{habit.name}</div>
+                  <div className="text-[10px] mt-0.5 ht-num" style={{ color: 'var(--muted)' }}>
                     {t('stats.habitRowSub', { week: weekCount, month: monthCount, total })}
                   </div>
                 </div>
                 <div className="text-right shrink-0">
-                  <div className="text-base font-bold" style={{ color: 'var(--accent)' }}>{streak}</div>
+                  <div className="text-base font-bold ht-num" style={{ color: 'var(--accent)' }}>{streak}</div>
                   <div className="text-[9px]" style={{ color: 'var(--muted)' }}>{t('stats.streakDays')}</div>
                 </div>
-                <span className="text-sm shrink-0" style={{ color: 'var(--muted-2)' }}>›</span>
+                <UiIcon name="chevron-right" size={15} className="shrink-0 opacity-45" />
               </button>
             ))}
           </div>

@@ -6,6 +6,7 @@ import { useI18n } from '../i18n';
 import ProfileModal from './ProfileModal';
 import PomodoroOverlay from './PomodoroOverlay';
 import ShareModal from './ShareModal';
+import { UiIcon, type UiIconName } from './AppIcon';
 import { isTomorrow } from '../utils/countdown';
 
 export default function Layout() {
@@ -16,12 +17,12 @@ export default function Layout() {
   const [showProfile, setShowProfile] = useState(false);
   const [showShare, setShowShare] = useState(false);
 
-  const tabs = [
-    { to: '/checkin', label: t('nav.checkin'), icon: '✅' },
-    { to: '/habits', label: t('nav.habits'), icon: '📋' },
-    { to: '/goals', label: t('nav.goals'), icon: '🎯' },
-    { to: '/countdowns', label: t('nav.countdowns'), icon: '📅' },
-    { to: '/stats', label: t('nav.stats'), icon: '📊' },
+  const tabs: { to: string; label: string; icon: UiIconName }[] = [
+    { to: '/checkin', label: t('nav.checkin'), icon: 'checkin' },
+    { to: '/habits', label: t('nav.habits'), icon: 'habits' },
+    { to: '/goals', label: t('nav.goals'), icon: 'goals' },
+    { to: '/countdowns', label: t('nav.countdowns'), icon: 'countdowns' },
+    { to: '/stats', label: t('nav.stats'), icon: 'stats' },
   ];
 
   // 目标与倒数日提醒角标分别挂到对应 Tab，不再错挂在一起
@@ -38,95 +39,141 @@ export default function Layout() {
     return 0;
   };
 
+  const isFocusing = Boolean(state.activePomodoro);
+
   return (
     <div className="min-h-dvh flex flex-col" style={{ background: 'var(--bg)' }}>
-      {/* 顶栏：左侧自由番茄钟快捷入口 / 右侧分享、反馈、设置、登录 */}
-      <div
-        className="sticky top-0 z-30"
-        style={{ background: 'var(--card)', borderBottom: '1px solid var(--border)' }}
+      {/* 极简毛玻璃顶栏：左侧专注胶囊 / 右侧轻图标按钮 + 账号 */}
+      <header
+        className="sticky top-0 z-30 ht-bar-glass"
+        style={{ borderBottom: '1px solid var(--border)' }}
       >
-        <div className="max-w-lg mx-auto flex items-center justify-between px-3 h-12 gap-1.5">
+        <div className="max-w-lg mx-auto flex items-center justify-between px-3.5 h-13 gap-2">
           <button
-            onClick={() => navigate(state.activePomodoro ? '/pomodoro-timer' : '/pomodoro')}
-            className="ht-btn !px-2 !py-1 !text-[11px] flex items-center gap-1 shrink-0"
+            onClick={() => navigate(isFocusing ? '/pomodoro-timer' : '/pomodoro')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition-all"
             style={
-              state.activePomodoro
+              isFocusing
                 ? {
-                    background: 'var(--accent-soft)',
-                    color: 'var(--accent)',
-                    borderColor: 'var(--accent-border)',
+                    background: 'var(--accent)',
+                    color: 'var(--accent-fg)',
                   }
-                : undefined
+                : {
+                    background: 'var(--surface)',
+                    color: 'var(--text)',
+                    border: '1px solid var(--border)',
+                  }
             }
-            title={state.activePomodoro ? t('nav.focusTitleActive') : t('nav.focusTitleIdle')}
+            title={isFocusing ? t('nav.focusTitleActive') : t('nav.focusTitleIdle')}
           >
-            <span>{state.activePomodoro?.mode === 'stopwatch' ? '⏱️' : '🍅'}</span>
-            <span>{state.activePomodoro ? t('nav.focusing') : t('nav.focus')}</span>
+            {isFocusing && (
+              <span
+                className="w-1.5 h-1.5 rounded-full animate-pulse"
+                style={{ background: 'currentColor' }}
+              />
+            )}
+            <UiIcon
+              name={state.activePomodoro?.mode === 'stopwatch' ? 'stopwatch' : 'focus'}
+              size={14}
+              strokeWidth={2}
+            />
+            <span>{isFocusing ? t('nav.focusing') : t('nav.focus')}</span>
           </button>
 
           <div className="flex items-center gap-1">
-            <button onClick={() => setShowShare(true)} className="ht-btn !px-2 !py-1 !text-[11px]" title={t('nav.share')} aria-label={t('nav.share')}>
-              📤<span className="hidden sm:inline ml-0.5">{t('nav.share')}</span>
+            <button
+              onClick={() => setShowShare(true)}
+              className="ht-icon-btn"
+              title={t('nav.share')}
+              aria-label={t('nav.share')}
+            >
+              <UiIcon name="share" size={17} />
             </button>
-            <button onClick={() => navigate('/feedback')} className="ht-btn !px-2 !py-1 !text-[11px]" title={t('nav.feedbackTitle')} aria-label={t('nav.feedbackTitle')}>
-              💬<span className="hidden sm:inline ml-0.5">{t('nav.feedback')}</span>
-            </button>
-            <button onClick={() => navigate('/settings')} className="ht-btn !px-2 !py-1 !text-[11px]" title={t('nav.settingsTitle')} aria-label={t('nav.settingsTitle')}>
-              ⚙️<span className="hidden sm:inline ml-0.5">{t('nav.settings')}</span>
+            <button
+              onClick={() => navigate('/settings')}
+              className="ht-icon-btn"
+              title={t('nav.settingsTitle')}
+              aria-label={t('nav.settingsTitle')}
+            >
+              <UiIcon name="settings" size={17} />
             </button>
             {user ? (
-              <button onClick={() => setShowProfile(!showProfile)} className="flex items-center gap-1.5 ml-1">
-                {(getAvatar().startsWith('data:') || getAvatar().startsWith('http')) ? (
-                  <img src={getAvatar()} alt="" className="w-7 h-7 rounded-full object-cover ring-2 ring-[var(--accent-border)]" />
+              <button
+                onClick={() => setShowProfile(!showProfile)}
+                className="flex items-center gap-1.5 pl-1.5 pr-2 py-1 rounded-full ml-0.5"
+                style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
+              >
+                {getAvatar().startsWith('data:') || getAvatar().startsWith('http') ? (
+                  <img
+                    src={getAvatar()}
+                    alt=""
+                    className="w-5 h-5 rounded-full object-cover"
+                  />
                 ) : (
-                  <span className="text-lg">{getAvatar()}</span>
+                  <span
+                    className="w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold"
+                    style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                  >
+                    {getUsername().slice(0, 1).toUpperCase()}
+                  </span>
                 )}
-                <span className="text-xs font-semibold max-w-[64px] truncate" style={{ color: 'var(--text)' }}>
+                <span className="text-[11px] font-semibold max-w-[56px] truncate" style={{ color: 'var(--text)' }}>
                   {getUsername()}
                 </span>
               </button>
             ) : (
-              <button onClick={() => navigate('/auth')} className="text-xs font-medium px-2 py-1 ml-0.5" style={{ color: 'var(--accent)' }}>
+              <button
+                onClick={() => navigate('/auth')}
+                className="text-xs font-semibold px-2.5 py-1.5 rounded-lg ml-0.5"
+                style={{ color: 'var(--accent)', background: 'var(--accent-soft)' }}
+              >
                 {t('nav.login')}
               </button>
             )}
           </div>
         </div>
-      </div>
+      </header>
 
       {showShare && <ShareModal open={showShare} onClose={() => setShowShare(false)} />}
       {showProfile && <ProfileModal user={user} onClose={() => setShowProfile(false)} />}
 
-      <main className="flex-1 pb-20">
+      <main className="flex-1 pb-22">
         <Outlet />
       </main>
       <PomodoroOverlay />
 
-      {/* 底部 5 tab（不传 end，使 /goals/:id 和 /countdowns/:id 等详情页也保持父 Tab 高亮） */}
+      {/* 底部 5 Tab：纯矢量图标 + 顶栏极简指示点 */}
       <nav
-        className="fixed bottom-0 inset-x-0 z-30"
-        style={{ background: 'var(--card)', borderTop: '1px solid var(--border)' }}
+        className="fixed bottom-0 inset-x-0 z-30 ht-bar-glass"
+        style={{ borderTop: '1px solid var(--border)' }}
       >
-        <div className="max-w-lg mx-auto flex justify-around py-1">
+        <div className="max-w-lg mx-auto flex justify-around px-1 py-1.5">
           {tabs.map((tab) => {
             const badge = badgeForTab(tab.to);
             return (
               <NavLink
                 key={tab.to}
                 to={tab.to}
-                className={({ isActive }) =>
-                  `relative flex flex-col items-center py-1.5 px-2 text-[10px] gap-0.5 transition-colors ${
-                    isActive ? 'font-semibold' : ''
-                  }`
-                }
-                style={({ isActive }) => ({ color: isActive ? 'var(--accent)' : 'var(--muted)' })}
+                className="relative flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-[10px] gap-1 transition-colors"
+                style={({ isActive }) => ({
+                  color: isActive ? 'var(--accent)' : 'var(--muted)',
+                  background: isActive ? 'var(--accent-soft)' : 'transparent',
+                  fontWeight: isActive ? 600 : 500,
+                })}
               >
-                <span className="text-base leading-none">{tab.icon}</span>
-                <span>{tab.label}</span>
-                {badge > 0 && (
-                  <span className="absolute top-0.5 right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-red-500 text-white text-[9px] leading-[15px] text-center">
-                    {badge > 99 ? '99+' : badge}
-                  </span>
+                {({ isActive }) => (
+                  <>
+                    <UiIcon name={tab.icon} size={19} strokeWidth={isActive ? 2.1 : 1.7} />
+                    <span className="leading-none">{tab.label}</span>
+                    {badge > 0 && (
+                      <span
+                        className="absolute top-0.5 right-1 min-w-[15px] h-[15px] px-1 rounded-full text-[9px] leading-[15px] text-center font-semibold"
+                        style={{ background: 'var(--red)', color: '#fff' }}
+                      >
+                        {badge > 99 ? '99+' : badge}
+                      </span>
+                    )}
+                  </>
                 )}
               </NavLink>
             );
