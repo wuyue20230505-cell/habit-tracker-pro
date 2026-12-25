@@ -13,7 +13,7 @@
     "build:android:cn": "npm run build:cn && VITE_EDITION=cn npx cap sync android",
     "build:android:en": "npm run build:en && VITE_EDITION=en npx cap sync android",
     "open:android": "npx cap open android",
-    "lint": "oxlint",
+    "lint": "oxlint --ignore-pattern public/mediapipe",
     "test": "vitest run",
     "preview": "vite preview"
   },
@@ -25,6 +25,7 @@
     "@capacitor/filesystem": "^8.1.6",
     "@capacitor/local-notifications": "^8.3.1",
     "@capacitor/share": "^8.0.3",
+    "@mediapipe/tasks-vision": "^1.5.0",
     "@supabase/supabase-js": "^2.110.2",
     "lunar-javascript": "^1.7.7",
     "react": "^19.2.7",

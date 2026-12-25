@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
@@ -6,6 +6,8 @@ import { useApp } from '../context/AppContext';
 import { APP_EDITION } from '../config/app';
 import { useI18n } from '../i18n';
 import { useWakeLock } from '../hooks/useWakeLock';
+import { useFocusMonitor } from '../hooks/useFocusMonitor';
+import { VISION_DETECTION_RULES } from '../config/focusMascotConfig';
 import {
   pauseSoundscape,
   playBreakEndSound,
@@ -18,16 +20,33 @@ import {
 } from '../utils/audio';
 import { showToast } from '../utils/toast';
 import MusicPicker from '../components/MusicPicker';
+import FocusMascot from '../components/FocusMascot';
+import PrecisionDial from '../components/PrecisionDial';
+import { HabitIcon, UiIcon } from '../components/AppIcon';
+
+const CAMERA_PREF_KEY = 'habit-focus-camera-enabled';
+
+function loadCameraPref(): boolean {
+  try {
+    return localStorage.getItem(CAMERA_PREF_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 export default function PomodoroTimerPage() {
   const { state, stopPomodoro, pausePomodoro, resumePomodoro, startBreak, addCheckin, addPomodoroRecord } = useApp();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const navigate = useNavigate();
   const { activePomodoro } = state;
 
   const [timeLeft, setTimeLeft] = useState(0);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [isRunning, setIsRunning] = useState(true);
+  const [cameraEnabled, setCameraEnabled] = useState<boolean>(loadCameraPref);
+  const [isOut, setIsOut] = useState(false);
+  const [bubbleSeed, setBubbleSeed] = useState(0);
+
   const intervalRef = useRef<number | null>(null);
   const pomoRef = useRef(activePomodoro);
   pomoRef.current = activePomodoro;
@@ -37,9 +56,46 @@ export default function PomodoroTimerPage() {
   const isPaused = !!activePomodoro?.pausedAt;
   const isStopwatch = activePomodoro?.mode === 'stopwatch';
   const isBreakFinished = !isStopwatch && !isRunning && !isPaused && !!activePomodoro?.isBreak;
+  const isActivelyFocusing =
+    Boolean(activePomodoro) && !isPaused && !isBreakFinished && !isOut && !activePomodoro?.isBreak;
+
+  const handleMonitorOut = useCallback(() => {
+    setIsOut(true);
+    setIsRunning(false);
+    if (intervalRef.current) clearInterval(intervalRef.current);
+    pausePomodoro();
+    stopSoundscape();
+  }, [pausePomodoro]);
+
+  const monitor = useFocusMonitor({
+    enabled: cameraEnabled,
+    active: isActivelyFocusing,
+    isBreak: Boolean(activePomodoro?.isBreak),
+    isCompleted: isBreakFinished,
+    locale: lang,
+    onOut: handleMonitorOut,
+  });
+
+  useEffect(() => {
+    const id = window.setInterval(() => setBubbleSeed((n) => n + 1), 45_000);
+    return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    if (monitor.fallbackMessage) {
+      showToast(monitor.fallbackMessage);
+    }
+  }, [monitor.fallbackMessage]);
+
+  const forceWakeLock =
+    VISION_DETECTION_RULES.forceWakeLockWhenMonitoring && cameraEnabled && isActivelyFocusing;
 
   const wakeLock = useWakeLock(
-    Boolean(state.settings?.keepScreenOn) && Boolean(activePomodoro) && !isPaused && !isBreakFinished,
+    (Boolean(state.settings?.keepScreenOn) || forceWakeLock) &&
+      Boolean(activePomodoro) &&
+      !isPaused &&
+      !isBreakFinished &&
+      !isOut,
   );
 
   const returnPath = activePomodoro?.goalId
@@ -55,7 +111,7 @@ export default function PomodoroTimerPage() {
   }, [activePomodoro, navigate]);
 
   useEffect(() => {
-    if (!activePomodoro) return;
+    if (!activePomodoro || isOut) return;
 
     if (activePomodoro.mode === 'stopwatch') {
       const calcElapsed = (nowMs: number) =>
@@ -122,7 +178,6 @@ export default function PomodoroTimerPage() {
           startBreak(resolution.breakStartedAt);
           transitionPomodoroAudio('focus', 'break', { edition: APP_EDITION });
         } else if (resolution.outcome === 'finish-all') {
-          // 锁屏/后台太久，连休息阶段也已一并结束：干净停音并切到完成态，预标记休息阶段 key 防止二次播报提示音
           const breakStartAt = p.phaseStartedAt + p.workMinutes * 60_000;
           firedKeyRef.current = `${breakStartAt}-b`;
           transitionPomodoroAudio('focus', 'stopped', { edition: APP_EDITION });
@@ -149,7 +204,11 @@ export default function PomodoroTimerPage() {
     if (Capacitor.isNativePlatform()) {
       CapacitorApp.addListener('appStateChange', ({ isActive }) => {
         if (isActive) tick();
-      }).then((h) => { capHandle = h; }).catch(() => {});
+      })
+        .then((h) => {
+          capHandle = h;
+        })
+        .catch(() => {});
     }
 
     return () => {
@@ -157,7 +216,18 @@ export default function PomodoroTimerPage() {
       document.removeEventListener('visibilitychange', onVisibility);
       capHandle?.remove();
     };
-  }, [activePomodoro?.phaseStartedAt, activePomodoro?.isBreak, activePomodoro?.pausedAt, activePomodoro?.mode]);
+  }, [activePomodoro?.phaseStartedAt, activePomodoro?.isBreak, activePomodoro?.pausedAt, activePomodoro?.mode, isOut]);
+
+  const toggleCamera = () => {
+    unlockAudio();
+    const next = !cameraEnabled;
+    setCameraEnabled(next);
+    try {
+      localStorage.setItem(CAMERA_PREF_KEY, next ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  };
 
   const handlePause = () => {
     unlockAudio();
@@ -172,7 +242,7 @@ export default function PomodoroTimerPage() {
 
   const handleBack = () => {
     const target = returnPath;
-    if (isBreakFinished) {
+    if (isBreakFinished || isOut) {
       leavingRef.current = true;
       stopPomodoro();
       stopSoundscape();
@@ -189,7 +259,7 @@ export default function PomodoroTimerPage() {
   };
 
   const handleFinishStopwatch = () => {
-    if (!activePomodoro) return;
+    if (!activePomodoro || isOut) return;
     const refNow = activePomodoro.pausedAt ?? Date.now();
     const sec = Math.max(0, Math.floor((refNow - activePomodoro.phaseStartedAt) / 1000));
     if (sec >= 60) {
@@ -217,13 +287,17 @@ export default function PomodoroTimerPage() {
   if (!activePomodoro) return null;
 
   const phaseDuration = activePomodoro.isBreak
-    ? activePomodoro.breakMinutes * 60 : activePomodoro.workMinutes * 60;
+    ? activePomodoro.breakMinutes * 60
+    : activePomodoro.workMinutes * 60;
   const progress = isStopwatch
     ? (elapsedSec % 60) / 60
     : phaseDuration > 0
       ? timeLeft / phaseDuration
       : 0;
-  const circumference = 2 * Math.PI * 110;
+  const totalMinutes = activePomodoro.isBreak
+    ? activePomodoro.breakMinutes
+    : activePomodoro.workMinutes;
+  const progressPct = Math.max(0, Math.min(100, Math.round(progress * 100)));
   const fmt = (s: number) => {
     const h = Math.floor(s / 3600);
     const m = Math.floor((s % 3600) / 60);
@@ -236,130 +310,287 @@ export default function PomodoroTimerPage() {
 
   const stopwatchSaveMinutes = Math.max(1, Math.round(elapsedSec / 60));
 
+  const ringColor = isOut
+    ? 'var(--red)'
+    : isStopwatch
+      ? 'var(--orange)'
+      : activePomodoro.isBreak
+        ? 'var(--green)'
+        : 'var(--accent)';
+
+  const auraBg =
+    monitor.mascotState === 'out'
+      ? 'rgba(217, 72, 72, 0.16)'
+      : monitor.mascotState === 'warning'
+        ? 'rgba(217, 119, 54, 0.18)'
+        : monitor.mascotState === 'celebrate' || activePomodoro.isBreak
+          ? 'rgba(34, 160, 107, 0.15)'
+          : 'var(--accent-soft)';
+
   return (
-    <div className="min-h-dvh flex flex-col items-center justify-center px-4 py-8 relative">
-      <video autoPlay loop muted playsInline className="absolute inset-0 w-full h-full object-cover z-0">
-        <source src="/focus-video.mp4" type="video/mp4" />
-      </video>
-      <div className="absolute inset-0 bg-black/30 z-[1]" />
+    <div
+      className={`ht-page min-h-dvh flex flex-col items-center justify-center px-4 pt-16 pb-24 relative overflow-hidden transition-shadow duration-300 ${
+        monitor.mascotState === 'warning' ? 'ring-inset ring-4 ring-[var(--orange)]/45' : ''
+      }`}
+    >
+      <div className="ht-paper-grain" aria-hidden="true" />
 
-      <button
-        onClick={handleBack}
-        className="absolute top-4 left-4 z-20 flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/15 backdrop-blur-md text-white text-sm font-medium border border-white/20 hover:bg-white/25 transition-all"
-      >
-        ← {t('common.back')}
-      </button>
+      {/* State-reactive diffused ambient aura halo */}
+      <div
+        className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[26rem] h-[26rem] rounded-full blur-3xl transition-colors duration-700"
+        style={{ background: auraBg }}
+      />
 
-      {wakeLock.active && (
-        <span className="absolute top-4 right-4 z-20 px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md text-white/85 text-[11px] border border-white/20">
-          {t('timer.keepScreenOn')}
-        </span>
-      )}
+      {/* Silent hidden front-camera feed (kept in viewport so Chrome never throttles decoding) */}
+      <video
+        ref={monitor.videoRef}
+        playsInline
+        muted
+        width={640}
+        height={480}
+        className="fixed bottom-0 right-0 w-16 h-12 opacity-[0.01] pointer-events-none"
+      />
 
-      <div className="relative z-10 flex flex-col items-center w-full">
-        <div className="text-center mb-6">
-          <span className="text-4xl">{activePomodoro.habitEmoji}</span>
-          <h1 className="text-xl font-bold text-white mt-2 drop-shadow-lg">{activePomodoro.habitName}</h1>
-          <p className="text-white/70 text-sm mt-1 drop-shadow">
-            {isStopwatch
-              ? t('timer.subtitleStopwatch')
-              : activePomodoro.isBreak
-                ? t('timer.subtitleBreak')
-                : t('timer.subtitleWork')}
+      {/* Top minimal frosted bar */}
+      <header className="fixed top-0 inset-x-0 z-20 flex items-center justify-between px-4 h-14 max-w-lg mx-auto">
+        <button
+          type="button"
+          onClick={handleBack}
+          className="ht-floating-nav inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium"
+          style={{ color: 'var(--text)' }}
+        >
+          <UiIcon name="chevron-left" size={15} />
+          <span>{t('common.back')}</span>
+        </button>
+
+        <div className="flex items-center gap-1.5">
+          {wakeLock.active && (
+            <span
+              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium border"
+              style={{
+                background: 'var(--surface)',
+                borderColor: 'var(--border)',
+                color: 'var(--text-2)',
+              }}
+            >
+              <UiIcon name="sun" size={12} />
+              <span>{t('timer.keepScreenOn')}</span>
+            </span>
+          )}
+          {!isOut && !isBreakFinished && !activePomodoro.isBreak && (
+            <button
+              type="button"
+              onClick={toggleCamera}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border backdrop-blur-md transition-all"
+              style={
+                cameraEnabled
+                  ? {
+                      background: 'var(--accent-soft)',
+                      borderColor: 'var(--accent-border)',
+                      color: 'var(--accent)',
+                    }
+                  : {
+                      background: 'var(--card-glass)',
+                      borderColor: 'var(--border)',
+                      color: 'var(--text-2)',
+                    }
+              }
+            >
+              {cameraEnabled && monitor.phase !== 'initializing' && (
+                <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: 'var(--accent)' }} />
+              )}
+              <UiIcon name="camera" size={14} />
+              <span>
+                {cameraEnabled
+                  ? monitor.phase === 'initializing'
+                    ? t('timer.guardLoading')
+                    : t('timer.guardOn')
+                  : t('timer.guardOff')}
+              </span>
+            </button>
+          )}
+        </div>
+      </header>
+
+      <div className="relative z-10 flex flex-col items-center w-full max-w-md">
+        <div className="text-center mb-3">
+          <div className="inline-flex items-center justify-center gap-2">
+            <span
+              className="w-8 h-8 rounded-xl flex items-center justify-center border shrink-0"
+              style={{
+                background: 'var(--card)',
+                borderColor: 'var(--border)',
+                color: ringColor,
+                boxShadow: 'var(--shadow-card)',
+              }}
+            >
+              <HabitIcon emoji={activePomodoro.habitEmoji} size={17} />
+            </span>
+            <h1 className="ht-display text-lg font-bold tracking-tight" style={{ color: 'var(--text)' }}>
+              {activePomodoro.habitName}
+            </h1>
+          </div>
+          <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
+            {isOut
+              ? t('timer.outSub')
+              : isStopwatch
+                ? t('timer.subtitleStopwatch')
+                : activePomodoro.isBreak
+                  ? t('timer.subtitleBreak')
+                  : t('timer.subtitleWork')}
           </p>
         </div>
 
-        <div className="relative w-60 h-60 sm:w-72 sm:h-72 mb-6">
-          <svg className="w-full h-full -rotate-90" viewBox="0 0 240 240">
-            <circle cx="120" cy="120" r="110" fill="none" className="text-white/20" stroke="currentColor" strokeWidth="16" />
-            <circle cx="120" cy="120" r="110" fill="none"
-              stroke={isStopwatch ? '#fbbf24' : activePomodoro.isBreak ? '#10b981' : '#818cf8'}
-              strokeWidth="16" strokeLinecap="round"
-              strokeDasharray={circumference}
-              strokeDashoffset={circumference * (1 - progress)}
-              className={
-                isStopwatch && elapsedSec % 60 === 0
-                  ? 'transition-none'
-                  : 'transition-all duration-500 ease-linear'
-              }
-            />
-          </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
+        {/* Original Hand-Drawn Study Cat Mascot with dynamic FX & Tap-to-Pet */}
+        <FocusMascot
+          state={monitor.mascotState}
+          locale={lang}
+          strikes={monitor.strikes}
+          maxStrikes={monitor.maxStrikes}
+          violationReason={monitor.violationReason}
+          outReason={monitor.outReason}
+          graceCountdown={monitor.graceCountdown}
+          recoveryCountdown={monitor.recoveryCountdown}
+          cameraEnabled={cameraEnabled && !activePomodoro.isBreak && !isBreakFinished}
+          bubbleSeed={bubbleSeed}
+        />
+
+        {/* Direction-A 60-tick Precision Horological Luminous Porcelain Dial + Timer */}
+        <div className="relative w-56 h-56 sm:w-60 sm:h-60 my-3.5 flex items-center justify-center">
+          <div className="ht-dial-bg absolute inset-1.5 z-[1] rounded-full" aria-hidden="true" />
+          <div className="ht-dial-core absolute inset-[20.5%] z-[1] rounded-full" aria-hidden="true" />
+          <PrecisionDial
+            progress={progress}
+            color={ringColor}
+            animate={!(isStopwatch && elapsedSec % 60 === 0)}
+            className="relative z-[2] w-full h-full"
+          />
+          <div className="absolute inset-0 z-[3] flex flex-col items-center justify-center px-6 text-center">
             <span
-              className={`font-mono font-bold tracking-tight drop-shadow-lg ${
-                elapsedSec >= 3600 && isStopwatch ? 'text-4xl sm:text-5xl' : 'text-5xl sm:text-6xl'
-              } ${
-                isStopwatch ? 'text-amber-300' : activePomodoro.isBreak ? 'text-emerald-400' : 'text-indigo-300'
+              className={`ht-display ht-num font-bold tracking-tight leading-none ${
+                elapsedSec >= 3600 && isStopwatch ? 'text-3xl' : 'text-[38px] sm:text-[42px]'
               }`}
+              style={{ color: isOut ? 'var(--red)' : 'var(--text)' }}
             >
               {fmt(isStopwatch ? elapsedSec : timeLeft)}
             </span>
-            <span className="text-white/60 text-sm mt-2 drop-shadow">
-              {isPaused
-                ? t('timer.labelPaused')
-                : isStopwatch
-                  ? t('timer.labelElapsed')
-                  : activePomodoro.isBreak
-                    ? t('timer.labelBreak')
-                    : t('timer.labelWork')}
+            {!isOut && (
+              <span
+                className="text-[11px] mt-1 tracking-wide leading-tight ht-num"
+                style={{ color: 'var(--muted)' }}
+              >
+                {isStopwatch
+                  ? t('timer.dialMetaStopwatch')
+                  : t('timer.dialMeta', { total: totalMinutes, pct: progressPct })}
+              </span>
+            )}
+            <span
+              className="inline-flex items-center gap-1.5 text-[11px] font-semibold mt-1.5 px-2.5 py-0.5 rounded-full border"
+              style={{
+                background: 'var(--surface)',
+                borderColor: 'var(--border)',
+                color: isOut ? 'var(--red)' : isPaused ? 'var(--orange)' : ringColor,
+              }}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                  isOut || isPaused || isBreakFinished ? 'opacity-80' : 'ht-dial-dot'
+                }`}
+                style={{
+                  background: isOut ? 'var(--red)' : isPaused ? 'var(--orange)' : ringColor,
+                }}
+              />
+              <span>
+                {isOut
+                  ? t('timer.outLabel')
+                  : isPaused
+                    ? t('timer.labelPaused')
+                    : isStopwatch
+                      ? t('timer.labelElapsed')
+                      : activePomodoro.isBreak
+                        ? t('timer.labelBreak')
+                        : t('timer.labelWork')}
+              </span>
             </span>
           </div>
         </div>
 
-        {isStopwatch ? (
+        {/* Action Controls */}
+        {isOut ? (
+          <div className="flex gap-3 relative z-10 mt-1">
+            <button
+              type="button"
+              onClick={handleCancel}
+              className="ht-btn-primary !px-7 !py-2.5 !rounded-full !text-sm"
+              style={{ background: 'var(--red)', color: '#ffffff' }}
+            >
+              {t('timer.outRetry')}
+            </button>
+          </div>
+        ) : isStopwatch ? (
           <div className="flex flex-wrap justify-center gap-2.5 relative z-10">
             <button
+              type="button"
               onClick={handlePause}
-              className={`py-2.5 px-5 rounded-2xl text-white font-medium text-sm transition-all ${
-                isPaused ? 'bg-indigo-500/85 hover:bg-indigo-500' : 'bg-amber-500/85 hover:bg-amber-500'
-              }`}
+              className="ht-btn-primary !px-5 !py-2.5 !rounded-full !text-sm"
+              style={isPaused ? undefined : { background: 'var(--orange)', color: '#ffffff' }}
             >
               {isPaused ? t('timer.resume') : t('timer.pause')}
             </button>
             <button
+              type="button"
               onClick={handleFinishStopwatch}
-              className="py-2.5 px-5 rounded-2xl bg-emerald-500/90 hover:bg-emerald-500 text-white font-semibold text-sm shadow transition-all"
+              className="ht-btn-primary !px-5 !py-2.5 !rounded-full !text-sm"
+              style={{ background: 'var(--green)', color: '#ffffff' }}
             >
               {elapsedSec >= 60
                 ? t('timer.finishStopwatch', { mins: stopwatchSaveMinutes })
                 : t('timer.finishShort')}
             </button>
             <button
+              type="button"
               onClick={handleCancel}
-              className="py-2.5 px-5 rounded-2xl bg-white/15 backdrop-blur-md text-white font-medium text-sm border border-white/20 hover:bg-white/25 transition-all"
+              className="ht-btn !px-5 !py-2.5 !rounded-full !text-sm"
             >
               {t('timer.discard')}
             </button>
           </div>
         ) : !isBreakFinished ? (
           <div className="flex gap-3 relative z-10">
-            <button onClick={handlePause}
-              className={`py-2.5 px-6 rounded-2xl text-white font-medium text-sm transition-all ${
-                isPaused ? 'bg-indigo-500/80 hover:bg-indigo-500' : 'bg-amber-500/80 hover:bg-amber-500'
-              }`}
+            <button
+              type="button"
+              onClick={handlePause}
+              className="ht-btn-primary !px-7 !py-2.5 !rounded-full !text-sm"
+              style={isPaused ? undefined : { background: 'var(--orange)', color: '#ffffff' }}
             >
               {isPaused ? t('timer.resume') : t('timer.pause')}
             </button>
-            <button onClick={handleCancel}
-              className="py-2.5 px-6 rounded-2xl bg-white/15 backdrop-blur-md text-white font-medium text-sm border border-white/20 hover:bg-white/25 transition-all"
+            <button
+              type="button"
+              onClick={handleCancel}
+              className="ht-btn !px-6 !py-2.5 !rounded-full !text-sm"
             >
               {t('timer.end')}
             </button>
           </div>
         ) : (
-          <div className="flex flex-col gap-3 relative z-10">
-            <p className="text-white/60 text-sm drop-shadow text-center">{t('timer.completed')}</p>
-            <button onClick={handleCancel}
-              className="py-2.5 px-8 rounded-2xl bg-white/15 backdrop-blur-md text-white font-medium text-sm border border-white/20 hover:bg-white/25 transition-all">
+          <div className="flex flex-col items-center gap-3 relative z-10">
+            <p className="text-sm font-semibold" style={{ color: 'var(--green)' }}>
+              {t('timer.completed')}
+            </p>
+            <button
+              type="button"
+              onClick={handleCancel}
+              className="ht-btn-primary !px-8 !py-2.5 !rounded-full !text-sm"
+            >
               {t('common.back')}
             </button>
           </div>
         )}
-
-        <div className="mt-6 w-full max-w-sm relative z-10">
-          <MusicPicker isBreak={activePomodoro.isBreak} />
-        </div>
       </div>
+
+      {/* Collapsible Bottom Floating Soundscape Capsule & Drawer */}
+      {!isOut && <MusicPicker isBreak={activePomodoro.isBreak} collapsible />}
     </div>
   );
 }

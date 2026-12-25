@@ -73,7 +73,7 @@ export default function CountdownsPage() {
         key={c.id}
         type="button"
         onClick={() => navigate(`/countdowns/${c.id}`)}
-        className={`relative rounded-2xl px-5 py-4 text-white text-left w-full transition-all active:scale-[0.99] ${
+        className={`relative rounded-[1.35rem] overflow-hidden px-5 py-4 text-white text-left w-full transition-all active:scale-[0.99] ${
           isPast ? 'opacity-70' : ''
         }`}
         style={{
@@ -81,42 +81,53 @@ export default function CountdownsPage() {
           backgroundImage: c.image ? `url(${c.image})` : undefined,
           backgroundSize: 'cover',
           backgroundPosition: 'center',
-          borderColor: c.borderColor || 'rgba(255,255,255,0.12)',
+          borderColor: c.borderColor || 'rgba(255,255,255,0.14)',
           borderWidth: c.borderColor ? '3px' : '1px',
           borderStyle: 'solid',
-          boxShadow: '0 8px 24px rgba(0,0,0,.14)',
-          textShadow: c.image ? '0 2px 8px rgba(0,0,0,.4)' : undefined,
+          boxShadow: 'var(--shadow-card)',
+          textShadow: c.image ? '0 2px 10px rgba(0,0,0,.45)' : undefined,
         }}
       >
+        {/* Soft bottom gradient scrim for legible white text over photos & vibrant fills */}
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background: c.image
+              ? 'linear-gradient(180deg, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.56) 100%)'
+              : 'linear-gradient(180deg, rgba(255,255,255,0.08) 0%, rgba(0,0,0,0.18) 100%)',
+          }}
+          aria-hidden="true"
+        />
+
         {c.pinned && (
           <span
-            className="absolute top-3 left-3.5 w-6 h-6 rounded-full flex items-center justify-center"
-            style={{ background: 'rgba(0,0,0,0.22)' }}
+            className="absolute top-3 left-3.5 z-[1] w-6 h-6 rounded-full flex items-center justify-center backdrop-blur-sm"
+            style={{ background: 'rgba(0,0,0,0.24)' }}
           >
             <UiIcon name="pin" size={13} />
           </span>
         )}
         {tomorrow && c.remindEnabled && (
           <span
-            className="absolute top-3 right-3.5 w-6 h-6 rounded-full flex items-center justify-center"
-            style={{ background: 'rgba(0,0,0,0.22)' }}
+            className="absolute top-3 right-3.5 z-[1] w-6 h-6 rounded-full flex items-center justify-center backdrop-blur-sm"
+            style={{ background: 'rgba(0,0,0,0.24)' }}
           >
             <UiIcon name="bell" size={13} />
           </span>
         )}
 
-        <div className="flex items-baseline justify-center gap-1.5 py-1.5">
-          <span className="text-5xl font-extrabold leading-none ht-num">{days}</span>
-          <span className="text-sm font-medium opacity-85">
+        <div className="relative z-[1] flex items-baseline justify-center gap-1.5 py-1.5">
+          <span className="ht-display text-5xl font-bold leading-none ht-num">{days}</span>
+          <span className="text-sm font-medium opacity-90">
             {skipActive
               ? t(days === 1 ? 'countdown.unitWorkday' : 'countdown.unitWorkdays')
               : t(days === 1 ? 'countdown.unitDay' : 'countdown.unitDays')}
           </span>
         </div>
 
-        <div className="flex items-end justify-between gap-2 mt-2">
+        <div className="relative z-[1] flex items-end justify-between gap-2 mt-2">
           <p className="font-semibold text-sm truncate">{c.name}</p>
-          <p className="text-xs opacity-80 shrink-0 ht-num">{showPast ? label : (isPast ? label : dateDisplay)}</p>
+          <p className="text-xs opacity-85 shrink-0 ht-num">{showPast ? label : (isPast ? label : dateDisplay)}</p>
         </div>
       </button>
     );
@@ -178,8 +189,8 @@ export default function CountdownsPage() {
           <button
             type="button"
             onClick={() => navigate('/countdowns/new')}
-            className="fixed bottom-24 right-6 z-20 w-13 h-13 rounded-2xl flex items-center justify-center shadow-lg active:scale-95 transition-transform"
-            style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+            className="fixed bottom-28 right-6 z-20 w-13 h-13 rounded-full flex items-center justify-center active:scale-95 transition-transform"
+            style={{ background: 'var(--accent)', color: 'var(--accent-fg)', boxShadow: 'var(--shadow-float)' }}
             aria-label={t('countdowns.newAria')}
           >
             <UiIcon name="plus" size={24} strokeWidth={2.2} />

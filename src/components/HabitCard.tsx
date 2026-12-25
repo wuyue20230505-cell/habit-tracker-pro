@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { resolveWeekStartsOn } from '../config/app';
@@ -43,6 +43,16 @@ export default function HabitCard({ habit, selectedDate }: Props) {
   const [showActions, setShowActions] = useState(false);
   const [editingNote, setEditingNote] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
+  const [justChecked, setJustChecked] = useState(false);
+  const checkTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (checkTimerRef.current !== null) {
+        window.clearTimeout(checkTimerRef.current);
+      }
+    };
+  }, []);
 
   const activePomo = state.activePomodoro?.habitId === habit.id ? state.activePomodoro : null;
   const [now, setNow] = useState(Date.now());
@@ -140,6 +150,14 @@ export default function HabitCard({ habit, selectedDate }: Props) {
     const wasSkipped = skipped;
     addCheckin(habit.id, date);
     vibrateIfEnabled(15);
+    setJustChecked(true);
+    if (checkTimerRef.current !== null) {
+      window.clearTimeout(checkTimerRef.current);
+    }
+    checkTimerRef.current = window.setTimeout(() => {
+      setJustChecked(false);
+      checkTimerRef.current = null;
+    }, 650);
     if (wasSkipped) {
       showToast(t('habitCard.toastUnleaveChecked'));
     }
@@ -313,7 +331,9 @@ export default function HabitCard({ habit, selectedDate }: Props) {
                   handleCheckin();
                 }
               }}
-              className="w-8 h-8 rounded-full flex items-center justify-center transition-all"
+              className={`relative w-8 h-8 rounded-full flex items-center justify-center transition-all ${
+                justChecked ? 'ht-check-animate' : ''
+              }`}
               style={
                 skipped
                   ? {
@@ -341,6 +361,7 @@ export default function HabitCard({ habit, selectedDate }: Props) {
               }
               aria-label={habit.name}
             >
+              {justChecked && <span className="ht-burst-ring" aria-hidden="true" />}
               {skipped ? (
                 <UiIcon name="shield" size={14} />
               ) : todayDone ? (

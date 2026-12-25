@@ -777,12 +777,12 @@ describe('Phase 2 Regression Tests (Audit Fixes)', () => {
       expect(dataset.colorTheme).toBe('sage');
       expect(appended).toBe(true);
       expect(createdMeta.name).toBe('theme-color');
-      expect(createdMeta.content).toBe('#0c120e');
+      expect(createdMeta.content).toBe('#0e1410');
 
       applyThemeSettings('light', 'apricot');
       expect(classSet.has('dark')).toBe(false);
       expect(dataset.colorTheme).toBe('apricot');
-      expect(createdMeta.content).toBe('#fbf8f2');
+      expect(createdMeta.content).toBe('#fbf7f0');
     } finally {
       vi.unstubAllGlobals();
     }

@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { useApp } from '../context/AppContext';
 import { resolveWeekStartsOn } from '../config/app';
 import { useI18n } from '../i18n';
+import { UiIcon, type UiIconName } from '../components/AppIcon';
 import {
   fetchLeaderboard,
   type LeaderboardEntry,
@@ -11,12 +12,33 @@ import {
 
 // ── 排名徽章 ───────────────────────────────────
 function RankBadge({ rank }: { rank: number }) {
-  if (rank === 1) return <span className="text-2xl">🥇</span>;
-  if (rank === 2) return <span className="text-2xl">🥈</span>;
-  if (rank === 3) return <span className="text-2xl">🥉</span>;
+  if (rank === 1) {
+    return (
+      <span
+        className="w-7 h-7 rounded-full flex items-center justify-center"
+        style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+      >
+        <UiIcon name="trophy" size={14} />
+      </span>
+    );
+  }
+  if (rank === 2 || rank === 3) {
+    return (
+      <span
+        className="w-7 h-7 rounded-full flex items-center justify-center border"
+        style={{
+          background: 'var(--accent-soft)',
+          color: 'var(--accent)',
+          borderColor: 'var(--accent-border)',
+        }}
+      >
+        <UiIcon name="award" size={14} />
+      </span>
+    );
+  }
   return (
     <span
-      className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold"
+      className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ht-num"
       style={{ background: 'var(--surface-2)', color: 'var(--muted)' }}
     >
       {rank}
@@ -38,32 +60,57 @@ function Avatar({ entry, size = 'w-8 h-8' }: { entry: LeaderboardEntry; size?: s
   if (entry.avatar_emoji?.startsWith('http') || entry.avatar_emoji?.startsWith('data:')) {
     return <img src={entry.avatar_emoji} className={`${size} rounded-full object-cover shrink-0`} alt="" />;
   }
-  return <span className="text-xl shrink-0">{entry.avatar_emoji}</span>;
+  return (
+    <span
+      className={`${size} rounded-full flex items-center justify-center text-xs font-bold shrink-0`}
+      style={{ background: 'var(--surface)', color: 'var(--text-2)', border: '1px solid var(--border)' }}
+    >
+      {entry.avatar_emoji || entry.display_name.slice(0, 1).toUpperCase()}
+    </span>
+  );
 }
 
 // ── 领奖台 ───────────────────────────────────
 function Podium({ entries, rankBy }: { entries: LeaderboardEntry[]; rankBy: RankBy }) {
   const { t } = useI18n();
-  const order = [entries[1], entries[0], entries[2]];
-  const heights = ['h-16', 'h-24', 'h-12'];
-  const medals = ['🥈', '🥇', '🥉'];
+  const order = [
+    { entry: entries[1], rank: 2, height: 'h-16' },
+    { entry: entries[0], rank: 1, height: 'h-24' },
+    { entry: entries[2], rank: 3, height: 'h-12' },
+  ];
   return (
-    <div className="ht-card flex items-end justify-center gap-2 px-3 pt-4 pb-0 mb-4 overflow-hidden">
-      {order.map((entry, i) => {
+    <div className="ht-card flex items-end justify-center gap-2.5 px-4 pt-5 pb-0 mb-4 overflow-hidden">
+      {order.map(({ entry, rank, height }, i) => {
         if (!entry) return <div key={i} className="flex-1" />;
         const minutes = entry[rankBy] ?? 0;
+        const isTop = rank === 1;
         return (
           <div key={entry.user_id} className="flex-1 flex flex-col items-center min-w-0">
-            <Avatar entry={entry} size={i === 1 ? 'w-12 h-12' : 'w-9 h-9'} />
-            <div className="text-xs mt-1 truncate max-w-full" style={{ color: 'var(--text)' }}>{entry.display_name}</div>
-            <div className="text-[10px]" style={{ color: 'var(--muted)' }}>{t('leaderboard.minsLabel', { minutes })}</div>
+            <Avatar entry={entry} size={isTop ? 'w-12 h-12' : 'w-9 h-9'} />
+            <div className="text-xs font-medium mt-1.5 truncate max-w-full" style={{ color: 'var(--text)' }}>
+              {entry.display_name}
+            </div>
+            <div className="text-[10px] ht-num" style={{ color: 'var(--muted)' }}>
+              {t('leaderboard.minsLabel', { minutes })}
+            </div>
             <div
-              className={`w-full ${heights[i]} mt-1.5 rounded-t-lg flex items-start justify-center pt-1 text-lg`}
-              style={{
-                background: i === 1 ? 'linear-gradient(180deg,#fde68a,#f59e0b)' : 'var(--surface-2)',
-              }}
+              className={`w-full ${height} mt-2 rounded-t-xl flex flex-col items-center justify-start pt-2 border-t border-x`}
+              style={
+                isTop
+                  ? {
+                      background: 'var(--accent)',
+                      color: 'var(--accent-fg)',
+                      borderColor: 'var(--accent)',
+                    }
+                  : {
+                      background: 'var(--surface)',
+                      color: 'var(--text-2)',
+                      borderColor: 'var(--border)',
+                    }
+              }
             >
-              {medals[i]}
+              <UiIcon name={isTop ? 'trophy' : 'award'} size={isTop ? 18 : 15} />
+              <span className="ht-num text-[10px] font-bold mt-0.5">{rank}</span>
             </div>
           </div>
         );
@@ -90,7 +137,7 @@ function LeaderboardRow({
 
   return (
     <div
-      className="flex items-center gap-3 px-2 py-2.5 rounded-xl"
+      className="flex items-center gap-3 px-2.5 py-2.5 rounded-xl"
       style={{
         background: isMe ? 'var(--accent-soft)' : 'transparent',
         border: `1px solid ${isMe ? 'var(--accent-border)' : 'transparent'}`,
@@ -102,18 +149,24 @@ function LeaderboardRow({
         <span className="text-sm font-medium truncate block" style={{ color: 'var(--text)' }}>
           {entry.display_name}
           {isMe && (
-            <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: 'var(--accent-border)', color: '#4338ca' }}>
+            <span
+              className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded-full font-semibold"
+              style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+            >
               {t('leaderboard.meBadge')}
             </span>
           )}
         </span>
-        <span className="text-[10px]" style={{ color: 'var(--muted)' }}>
+        <span className="text-[10px] ht-num" style={{ color: 'var(--muted)' }}>
           {t('leaderboard.rowMeta', { minutes: focusMinutes, checkins: periodCheckins })}
         </span>
       </div>
       <div className="text-right shrink-0">
-        <span className="text-base font-bold" style={{ color: '#d97706' }}>
-          {focusMinutes}<span className="text-[10px] font-normal" style={{ color: 'var(--muted)' }}>{t('leaderboard.minsSuffix')}</span>
+        <span className="ht-display ht-num text-base font-bold" style={{ color: 'var(--accent)' }}>
+          {focusMinutes}
+          <span className="text-[10px] font-normal ml-0.5" style={{ color: 'var(--muted)' }}>
+            {t('leaderboard.minsSuffix')}
+          </span>
         </span>
       </div>
     </div>
@@ -130,11 +183,11 @@ export default function LeaderboardPage() {
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const tabs: { key: RankBy; label: string; icon: string }[] = [
-    { key: 'daily_pomodoro',   label: t('leaderboard.tabDaily'),   icon: '☀️' },
-    { key: 'weekly_pomodoro',  label: t('leaderboard.tabWeekly'),  icon: '🔥' },
-    { key: 'monthly_pomodoro', label: t('leaderboard.tabMonthly'), icon: '📅' },
-    { key: 'total_pomodoro',   label: t('leaderboard.tabTotal'),   icon: '👑' },
+  const tabs: { key: RankBy; label: string; icon: UiIconName }[] = [
+    { key: 'daily_pomodoro',   label: t('leaderboard.tabDaily'),   icon: 'sun' },
+    { key: 'weekly_pomodoro',  label: t('leaderboard.tabWeekly'),  icon: 'flame' },
+    { key: 'monthly_pomodoro', label: t('leaderboard.tabMonthly'), icon: 'calendar' },
+    { key: 'total_pomodoro',   label: t('leaderboard.tabTotal'),   icon: 'gem' },
   ];
 
   const load = useCallback(async () => {
@@ -154,47 +207,73 @@ export default function LeaderboardPage() {
     <div className="ht-page">
       <div className="ht-wrap">
         <div className="flex items-center justify-between mb-1">
-          <h1 className="ht-title">{t('leaderboard.title')}</h1>
+          <h1 className="ht-title ht-display">{t('leaderboard.title')}</h1>
         </div>
         <p className="ht-sub mb-4">{t('leaderboard.subtitle')}</p>
 
         {!user && (
-          <div className="rounded-2xl p-4 text-center mb-4" style={{ background: 'rgba(245,158,11,.1)', border: '1px solid rgba(245,158,11,.3)' }}>
-            <p className="text-sm text-amber-600">{t('leaderboard.loginPrompt')}</p>
+          <div
+            className="ht-card p-3.5 text-center mb-4"
+            style={{
+              background: 'var(--accent-soft)',
+              borderColor: 'var(--accent-border)',
+            }}
+          >
+            <p className="text-xs font-medium" style={{ color: 'var(--accent)' }}>
+              {t('leaderboard.loginPrompt')}
+            </p>
           </div>
         )}
 
-        <div className="flex rounded-xl p-1 mb-4" style={{ background: 'var(--surface)' }}>
-          {tabs.map((tab) => (
-            <button
-              key={tab.key}
-              onClick={() => setRankBy(tab.key)}
-              className="flex-1 py-2 px-1 rounded-lg text-xs font-medium transition-all whitespace-nowrap flex flex-col items-center"
-              style={rankBy === tab.key
-                ? { background: 'var(--card)', color: 'var(--accent)', boxShadow: '0 1px 4px rgba(0,0,0,.08)' }
-                : { color: 'var(--muted)' }}
-            >
-              <span className="text-sm">{tab.icon}</span>
-              <span>{tab.label}</span>
-            </button>
-          ))}
+        <div className="flex rounded-2xl p-1 mb-4" style={{ background: 'var(--surface)' }}>
+          {tabs.map((tab) => {
+            const active = rankBy === tab.key;
+            return (
+              <button
+                key={tab.key}
+                onClick={() => setRankBy(tab.key)}
+                className="flex-1 py-2 px-1 rounded-xl text-xs font-medium transition-all whitespace-nowrap flex flex-col items-center gap-1"
+                style={
+                  active
+                    ? {
+                        background: 'var(--card-solid)',
+                        color: 'var(--accent)',
+                        boxShadow: 'var(--shadow-card)',
+                        fontWeight: 600,
+                      }
+                    : { color: 'var(--muted)' }
+                }
+              >
+                <UiIcon name={tab.icon} size={15} />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
 
         {loading ? (
-          <div className="text-center py-16">
-            <div className="animate-spin text-4xl mb-3">⏳</div>
+          <div className="text-center py-16 flex flex-col items-center gap-3">
+            <div
+              className="w-10 h-10 rounded-full border-2 animate-spin"
+              style={{ borderColor: 'var(--surface-2)', borderTopColor: 'var(--accent)' }}
+            />
             <p className="text-xs" style={{ color: 'var(--muted)' }}>{t('leaderboard.loading')}</p>
           </div>
         ) : entries.length === 0 ? (
-          <div className="text-center py-16">
-            <span className="text-5xl block mb-4">🏆</span>
-            <p className="font-medium text-sm" style={{ color: 'var(--text-2)' }}>{t('leaderboard.emptyTitle')}</p>
-            <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>{t('leaderboard.emptyDesc')}</p>
+          <div className="ht-card py-14 px-4 text-center flex flex-col items-center gap-2">
+            <div
+              className="w-14 h-14 rounded-2xl flex items-center justify-center mb-1"
+              style={{ background: 'var(--surface)', color: 'var(--accent)', border: '1px solid var(--border)' }}
+            >
+              <UiIcon name="trophy" size={26} />
+            </div>
+            <p className="font-semibold text-sm" style={{ color: 'var(--text)' }}>{t('leaderboard.emptyTitle')}</p>
+            <p className="text-xs" style={{ color: 'var(--muted)' }}>{t('leaderboard.emptyDesc')}</p>
           </div>
         ) : (
           <>
             {entries.length >= 3 && <Podium entries={entries} rankBy={rankBy} />}
-            <div className="ht-card px-1 py-1">
+            <div className="ht-card p-1.5 space-y-0.5">
               {(entries.length >= 3 ? entries.slice(3) : entries).map((entry, i) => (
                 <LeaderboardRow
                   key={entry.user_id}

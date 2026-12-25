@@ -31,8 +31,15 @@ const UPLOAD_SLOTS: { id: string; type: SoundscapeType; label: string }[] = [
   { id: '7', type: 'slot7', label: 'music.8' },
 ];
 
-export default function MusicPicker({ isBreak = false }: { isBreak?: boolean }) {
+export default function MusicPicker({
+  isBreak = false,
+  collapsible = false,
+}: {
+  isBreak?: boolean;
+  collapsible?: boolean;
+}) {
   const { t, isEn } = useI18n();
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [active, setActive] = useState<SoundscapeType>(getSoundscapeType());
   const [playing, setPlaying] = useState(getPlayingState());
   const [names, setNames] = useState<Record<string, string>>({});
@@ -279,8 +286,8 @@ export default function MusicPicker({ isBreak = false }: { isBreak?: boolean }) 
     );
   };
 
-  return (
-    <div className="ht-card p-3.5">
+  const panel = (
+    <div className={collapsible ? '' : 'ht-card p-3.5'}>
       {/* 录音室级声景顶栏 */}
       <div className="flex items-center gap-2 pb-3 mb-3 border-b" style={{ borderColor: 'var(--border)' }}>
         <span
@@ -341,6 +348,15 @@ export default function MusicPicker({ isBreak = false }: { isBreak?: boolean }) 
               <span>{t('music.stopBtn')}</span>
             </button>
           )}
+          {collapsible && (
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(false)}
+              className="ht-btn !px-2.5 !py-1 !text-[11px]"
+            >
+              {t('timer.soundClose')}
+            </button>
+          )}
         </div>
       </div>
 
@@ -374,5 +390,68 @@ export default function MusicPicker({ isBreak = false }: { isBreak?: boolean }) 
 
       <input ref={fileRef} type="file" accept="audio/*" onChange={handleFile} className="hidden" />
     </div>
+  );
+
+  if (!collapsible) {
+    return panel;
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          unlockAudio();
+          setDrawerOpen(true);
+        }}
+        className="fixed left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-[420px] z-30 rounded-2xl ht-floating-nav px-3.5 py-2.5 flex items-center justify-between gap-2.5 transition-all"
+        style={{ bottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}
+        aria-expanded={drawerOpen}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span
+            className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+            style={
+              playing
+                ? { background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--accent-border)' }
+                : { background: 'var(--surface)', color: 'var(--text-2)', border: '1px solid var(--border)' }
+            }
+          >
+            <UiIcon name="headphones" size={15} />
+          </span>
+          {playing && (
+            <span className="flex items-end gap-[2px] h-3 shrink-0" aria-hidden="true">
+              <span className="ht-eq-bar" style={{ animationDelay: '0ms' }} />
+              <span className="ht-eq-bar" style={{ animationDelay: '160ms' }} />
+              <span className="ht-eq-bar" style={{ animationDelay: '320ms' }} />
+            </span>
+          )}
+          <span className="text-xs font-medium truncate" style={{ color: 'var(--text)' }}>
+            {activeLabel
+              ? t('timer.soundPlaying', { label: activeLabel })
+              : t('timer.soundNone')}
+          </span>
+        </div>
+        <span
+          className="inline-flex items-center gap-0.5 px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0"
+          style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+        >
+          <span>{t('timer.soundOpen')}</span>
+          <UiIcon name="chevron-up" size={13} strokeWidth={2.2} />
+        </span>
+      </button>
+
+      {drawerOpen && (
+        <div className="ht-overlay" onClick={() => setDrawerOpen(false)}>
+          <div className="ht-sheet" onClick={(e) => e.stopPropagation()}>
+            <div
+              className="w-10 h-1 rounded-full mx-auto mb-3"
+              style={{ background: 'var(--border-2)' }}
+            />
+            {panel}
+          </div>
+        </div>
+      )}
+    </>
   );
 }

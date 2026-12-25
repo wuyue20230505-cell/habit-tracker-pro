@@ -2,114 +2,128 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * 主题 1（默认）：白天「瑞士工业极简 Swiss Industrial」/ 夜间「Linear 精密暗黑」
- * 兼容 data-color-theme="cream" 作为默认主题键值，保障云同步与历史偏好零破坏。
+ * 主题 1（默认）：方案 A + C「京都纸感编辑风 × Apple 呼吸光影风」
+ * 浅色：暖象牙美术纸 + 柔光弥散 + 浮层毛玻璃 + 赤陶柿红
+ * 深色：深夜书房暖黑 + 琥珀台灯柔光
+ * 兼容 data-color-theme="cream" 作为默认主题键值，保障云同步与小程序互通零破坏。
  */
 :root {
   color-scheme: light;
-  --bg: #f5f5f2;
-  --bg-glow: transparent;
-  --card: #ffffff;
-  --card-glass: rgba(245, 245, 242, 0.84);
-  --surface: #ecece7;
-  --surface-2: #e3e3dc;
-  --border: rgba(24, 24, 27, 0.09);
-  --border-2: rgba(24, 24, 27, 0.16);
-  --text: #18181b;
-  --text-2: #52525b;
-  --muted: #71717a;
-  --muted-2: #a1a1aa;
-  --accent: #ff4f1f;
-  --accent-fg: #ffffff;
-  --accent-soft: rgba(255, 79, 31, 0.10);
-  --accent-border: rgba(255, 79, 31, 0.28);
-  --full-bg: #fff8f5;
-  --full-border: rgba(255, 79, 31, 0.28);
-  --green: #16a34a;
-  --orange: #ea580c;
-  --red: #dc2626;
-  --heat-0: #e5e5df;
-  --heat-1: #ffd4c4;
-  --heat-2: #ffa587;
-  --heat-3: #ff774a;
-  --heat-4: #ff4f1f;
-  --shadow-card: 0 1px 2px rgba(24, 24, 27, 0.04), 0 4px 12px rgba(24, 24, 27, 0.03);
-  --work-grad-1: #fff5f2;
-  --work-grad-2: #ffe5dc;
-  --work-grad-3: #ffd4c4;
-  --break-grad-1: #f0fdf4;
-  --break-grad-2: #dcfce7;
-  --break-grad-3: #bbf7d0;
+  --font-display: Georgia, 'Songti SC', 'STSong', 'Noto Serif CJK SC', serif;
+  --bg: #f7f4ee;
+  --bg-glow: radial-gradient(ellipse 90% 42% at 22% -4%, rgba(200, 85, 61, 0.08), transparent 64%),
+             radial-gradient(ellipse 75% 36% at 88% 0%, rgba(242, 201, 107, 0.11), transparent 66%);
+  --card: rgba(255, 253, 249, 0.90);
+  --card-solid: #fffdf9;
+  --card-glass: rgba(255, 253, 249, 0.78);
+  --surface: #efeae0;
+  --surface-2: #e5ded1;
+  --border: rgba(45, 35, 24, 0.068);
+  --border-2: rgba(45, 35, 24, 0.14);
+  --text: #1f1d1a;
+  --text-2: #595249;
+  --muted: #8c8275;
+  --muted-2: #b4aa9c;
+  --accent: #c8553d;
+  --accent-fg: #fffdf9;
+  --accent-soft: rgba(200, 85, 61, 0.10);
+  --accent-border: rgba(200, 85, 61, 0.24);
+  --full-bg: #fcf4f0;
+  --full-border: rgba(200, 85, 61, 0.24);
+  --green: #22a06b;
+  --orange: #d97736;
+  --red: #d94848;
+  --heat-0: #e8e1d4;
+  --heat-1: #f3d2c6;
+  --heat-2: #e5a48f;
+  --heat-3: #d87a60;
+  --heat-4: #c8553d;
+  --shadow-card: 0 2px 10px rgba(31, 29, 26, 0.038), 0 10px 28px rgba(31, 29, 26, 0.032);
+  --shadow-float: 0 12px 32px rgba(31, 29, 26, 0.10), 0 2px 6px rgba(31, 29, 26, 0.04);
+  --work-grad-1: #fbf7f0;
+  --work-grad-2: #f5ebe0;
+  --work-grad-3: #efe1d2;
+  --break-grad-1: #f1f7f3;
+  --break-grad-2: #e2efe7;
+  --break-grad-3: #d0e6d8;
 }
 
 :root.dark {
   color-scheme: dark;
-  --bg: #0d0e12;
-  --bg-glow: radial-gradient(ellipse 80% 35% at 50% -10%, rgba(16, 217, 160, 0.10), transparent 70%);
-  --card: #15171e;
-  --card-glass: rgba(13, 14, 18, 0.82);
-  --surface: #1c1f28;
-  --surface-2: #242834;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-2: rgba(255, 255, 255, 0.15);
-  --text: #f4f4f6;
-  --text-2: #a1a1aa;
-  --muted: #767a89;
-  --muted-2: #525666;
-  --accent: #10d9a0;
-  --accent-fg: #062118;
-  --accent-soft: rgba(16, 217, 160, 0.12);
-  --accent-border: rgba(16, 217, 160, 0.30);
-  --full-bg: rgba(16, 217, 160, 0.06);
-  --full-border: rgba(16, 217, 160, 0.28);
-  --green: #10d9a0;
+  --bg: #141210;
+  --bg-glow: radial-gradient(ellipse 90% 42% at 50% -6%, rgba(229, 152, 102, 0.15), transparent 72%),
+             radial-gradient(ellipse 60% 30% at 15% 8%, rgba(165, 168, 224, 0.07), transparent 65%);
+  --card: rgba(29, 26, 23, 0.86);
+  --card-solid: #1d1a17;
+  --card-glass: rgba(29, 26, 23, 0.80);
+  --surface: #26221e;
+  --surface-2: #312b25;
+  --border: rgba(245, 235, 220, 0.08);
+  --border-2: rgba(245, 235, 220, 0.15);
+  --text: #f4ede2;
+  --text-2: #bfb3a2;
+  --muted: #8a7e6e;
+  --muted-2: #61574b;
+  --accent: #e59866;
+  --accent-fg: #1c120a;
+  --accent-soft: rgba(229, 152, 102, 0.14);
+  --accent-border: rgba(229, 152, 102, 0.30);
+  --full-bg: rgba(229, 152, 102, 0.08);
+  --full-border: rgba(229, 152, 102, 0.28);
+  --green: #4ade80;
   --orange: #fb923c;
   --red: #f87171;
-  --heat-0: #1f232e;
-  --heat-1: rgba(16, 217, 160, 0.24);
-  --heat-2: rgba(16, 217, 160, 0.46);
-  --heat-3: rgba(16, 217, 160, 0.72);
-  --heat-4: #10d9a0;
-  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 24px rgba(0, 0, 0, 0.35);
-  --work-grad-1: #0f1b1a;
-  --work-grad-2: #122624;
-  --work-grad-3: #14332f;
-  --break-grad-1: #101c28;
-  --break-grad-2: #14283a;
-  --break-grad-3: #18364e;
+  --heat-0: #2b2620;
+  --heat-1: rgba(229, 152, 102, 0.24);
+  --heat-2: rgba(229, 152, 102, 0.48);
+  --heat-3: rgba(229, 152, 102, 0.74);
+  --heat-4: #e59866;
+  --shadow-card: 0 1px 0 rgba(255, 248, 235, 0.04) inset, 0 10px 28px rgba(0, 0, 0, 0.34);
+  --shadow-float: 0 14px 36px rgba(0, 0, 0, 0.50), 0 1px 0 rgba(255, 248, 235, 0.07) inset;
+  --work-grad-1: #1a1612;
+  --work-grad-2: #221c16;
+  --work-grad-3: #2a221a;
+  --break-grad-1: #111a15;
+  --break-grad-2: #15241c;
+  --break-grad-3: #1a3024;
 }
 
 /* 主题 2：和纸鼠尾草 sage */
 :root[data-color-theme="sage"] {
   --bg: #f4f6f3;
-  --bg-glow: transparent;
-  --card: #fcfdfb;
-  --card-glass: rgba(244, 246, 243, 0.84);
+  --bg-glow: radial-gradient(ellipse 90% 42% at 22% -4%, rgba(47, 111, 81, 0.09), transparent 64%),
+             radial-gradient(ellipse 70% 34% at 88% 2%, rgba(167, 223, 192, 0.16), transparent 66%);
+  --card: rgba(252, 253, 251, 0.90);
+  --card-solid: #fcfdfb;
+  --card-glass: rgba(252, 253, 251, 0.78);
   --surface: #e9eee7;
   --surface-2: #dfe7dd;
-  --border: rgba(34, 53, 40, 0.09);
-  --border-2: rgba(34, 53, 40, 0.16);
+  --border: rgba(34, 53, 40, 0.075);
+  --border-2: rgba(34, 53, 40, 0.15);
   --text: #1c2b21;
   --text-2: #465d4d;
   --muted: #6c8273;
   --muted-2: #92a698;
-  --accent: #2b6e4e;
+  --accent: #2f6f51;
   --accent-fg: #ffffff;
-  --accent-soft: rgba(43, 110, 78, 0.10);
-  --accent-border: rgba(43, 110, 78, 0.28);
+  --accent-soft: rgba(47, 111, 81, 0.10);
+  --accent-border: rgba(47, 111, 81, 0.26);
   --full-bg: #eef7f2;
-  --full-border: rgba(43, 110, 78, 0.28);
+  --full-border: rgba(47, 111, 81, 0.26);
   --heat-0: #e2eae0;
   --heat-1: #bde0cd;
   --heat-2: #86c7a6;
   --heat-3: #4ea57b;
-  --heat-4: #2b6e4e;
+  --heat-4: #2f6f51;
+  --shadow-card: 0 2px 10px rgba(28, 43, 33, 0.036), 0 10px 28px rgba(28, 43, 33, 0.028);
+  --shadow-float: 0 12px 32px rgba(28, 43, 33, 0.095), 0 2px 6px rgba(28, 43, 33, 0.04);
 }
 :root.dark[data-color-theme="sage"] {
-  --bg: #0c120e;
-  --bg-glow: radial-gradient(ellipse 80% 35% at 50% -10%, rgba(52, 211, 153, 0.09), transparent 70%);
-  --card: #141d17;
-  --card-glass: rgba(12, 18, 14, 0.84);
+  --bg: #0e1410;
+  --bg-glow: radial-gradient(ellipse 85% 40% at 50% -6%, rgba(82, 211, 153, 0.11), transparent 72%);
+  --card: rgba(20, 29, 23, 0.86);
+  --card-solid: #141d17;
+  --card-glass: rgba(20, 29, 23, 0.80);
   --surface: #1b2820;
   --surface-2: #233329;
   --border: rgba(226, 239, 229, 0.08);
@@ -118,102 +132,117 @@
   --text-2: #adc4b3;
   --muted: #7b9682;
   --muted-2: #58705e;
-  --accent: #34d399;
+  --accent: #52d399;
   --accent-fg: #062116;
-  --accent-soft: rgba(52, 211, 153, 0.12);
-  --accent-border: rgba(52, 211, 153, 0.30);
-  --full-bg: rgba(52, 211, 153, 0.07);
-  --full-border: rgba(52, 211, 153, 0.28);
+  --accent-soft: rgba(82, 211, 153, 0.13);
+  --accent-border: rgba(82, 211, 153, 0.30);
+  --full-bg: rgba(82, 211, 153, 0.08);
+  --full-border: rgba(82, 211, 153, 0.28);
   --heat-0: #1b2820;
-  --heat-1: rgba(52, 211, 153, 0.24);
-  --heat-2: rgba(52, 211, 153, 0.46);
-  --heat-3: rgba(52, 211, 153, 0.72);
-  --heat-4: #34d399;
+  --heat-1: rgba(82, 211, 153, 0.24);
+  --heat-2: rgba(82, 211, 153, 0.48);
+  --heat-3: rgba(82, 211, 153, 0.74);
+  --heat-4: #52d399;
+  --shadow-card: 0 1px 0 rgba(226, 239, 229, 0.04) inset, 0 10px 28px rgba(0, 0, 0, 0.34);
+  --shadow-float: 0 14px 36px rgba(0, 0, 0, 0.50), 0 1px 0 rgba(226, 239, 229, 0.07) inset;
 }
 
-/* 主题 3：杂志陶土纸 apricot */
+/* 主题 3：暖杏陶土纸 apricot */
 :root[data-color-theme="apricot"] {
-  --bg: #fbf8f2;
-  --bg-glow: transparent;
-  --card: #fffdf9;
-  --card-glass: rgba(251, 248, 242, 0.84);
-  --surface: #f3ede2;
-  --surface-2: #eae2d3;
-  --border: rgba(58, 40, 26, 0.09);
-  --border-2: rgba(58, 40, 26, 0.16);
-  --text: #261d17;
-  --text-2: #5e4b3e;
-  --muted: #8a7566;
-  --muted-2: #b09c8d;
-  --accent: #c65a3a;
+  --bg: #fbf7f0;
+  --bg-glow: radial-gradient(ellipse 90% 42% at 22% -4%, rgba(217, 107, 67, 0.10), transparent 64%),
+             radial-gradient(ellipse 70% 34% at 88% 0%, rgba(242, 201, 107, 0.15), transparent 66%);
+  --card: rgba(255, 253, 248, 0.90);
+  --card-solid: #fffdf8;
+  --card-glass: rgba(255, 253, 248, 0.78);
+  --surface: #f4ebdd;
+  --surface-2: #eadcc8;
+  --border: rgba(70, 50, 37, 0.075);
+  --border-2: rgba(70, 50, 37, 0.15);
+  --text: #38271c;
+  --text-2: #6b503e;
+  --muted: #987b67;
+  --muted-2: #bc9f8b;
+  --accent: #d96b43;
   --accent-fg: #ffffff;
-  --accent-soft: rgba(198, 90, 58, 0.10);
-  --accent-border: rgba(198, 90, 58, 0.28);
-  --full-bg: #fdf2ee;
-  --full-border: rgba(198, 90, 58, 0.28);
-  --heat-0: #ede5d8;
-  --heat-1: #f4ccbe;
-  --heat-2: #e8a48d;
-  --heat-3: #d97c5e;
-  --heat-4: #c65a3a;
+  --accent-soft: rgba(217, 107, 67, 0.11);
+  --accent-border: rgba(217, 107, 67, 0.28);
+  --full-bg: #fdf1eb;
+  --full-border: rgba(217, 107, 67, 0.26);
+  --heat-0: #ede3d3;
+  --heat-1: #f6cfc0;
+  --heat-2: #eca78c;
+  --heat-3: #e18462;
+  --heat-4: #d96b43;
+  --shadow-card: 0 2px 10px rgba(70, 50, 37, 0.038), 0 10px 28px rgba(70, 50, 37, 0.032);
+  --shadow-float: 0 12px 32px rgba(70, 50, 37, 0.10), 0 2px 6px rgba(70, 50, 37, 0.04);
 }
 :root.dark[data-color-theme="apricot"] {
-  --bg: #120e0b;
-  --bg-glow: radial-gradient(ellipse 80% 35% at 50% -10%, rgba(251, 146, 60, 0.09), transparent 70%);
-  --card: #1b1511;
-  --card-glass: rgba(18, 14, 11, 0.84);
-  --surface: #251d17;
-  --surface-2: #30251e;
+  --bg: #16110e;
+  --bg-glow: radial-gradient(ellipse 85% 40% at 50% -6%, rgba(244, 151, 108, 0.14), transparent 72%);
+  --card: rgba(31, 24, 20, 0.86);
+  --card-solid: #1f1814;
+  --card-glass: rgba(31, 24, 20, 0.80);
+  --surface: #2a211b;
+  --surface-2: #352922;
   --border: rgba(245, 230, 220, 0.08);
   --border-2: rgba(245, 230, 220, 0.15);
   --text: #f5ece6;
   --text-2: #cbb6a8;
   --muted: #988273;
   --muted-2: #6f5d51;
-  --accent: #fb923c;
+  --accent: #f4976c;
   --accent-fg: #261205;
-  --accent-soft: rgba(251, 146, 60, 0.13);
-  --accent-border: rgba(251, 146, 60, 0.30);
-  --full-bg: rgba(251, 146, 60, 0.07);
-  --full-border: rgba(251, 146, 60, 0.28);
-  --heat-0: #251d17;
-  --heat-1: rgba(251, 146, 60, 0.24);
-  --heat-2: rgba(251, 146, 60, 0.46);
-  --heat-3: rgba(251, 146, 60, 0.72);
-  --heat-4: #fb923c;
+  --accent-soft: rgba(244, 151, 108, 0.14);
+  --accent-border: rgba(244, 151, 108, 0.30);
+  --full-bg: rgba(244, 151, 108, 0.08);
+  --full-border: rgba(244, 151, 108, 0.28);
+  --heat-0: #2b221c;
+  --heat-1: rgba(244, 151, 108, 0.24);
+  --heat-2: rgba(244, 151, 108, 0.48);
+  --heat-3: rgba(244, 151, 108, 0.74);
+  --heat-4: #f4976c;
+  --shadow-card: 0 1px 0 rgba(245, 230, 220, 0.04) inset, 0 10px 28px rgba(0, 0, 0, 0.36);
+  --shadow-float: 0 14px 36px rgba(0, 0, 0, 0.50), 0 1px 0 rgba(245, 230, 220, 0.07) inset;
 }
 
-/* 主题 4：冷瓷静谧蓝 mist */
+/* 主题 4：晨雾静谧蓝 mist */
 :root[data-color-theme="mist"] {
-  --bg: #f1f4f8;
-  --bg-glow: transparent;
-  --card: #ffffff;
-  --card-glass: rgba(241, 244, 248, 0.84);
-  --surface: #e6ecf3;
-  --surface-2: #dae3ee;
-  --border: rgba(24, 39, 64, 0.09);
-  --border-2: rgba(24, 39, 64, 0.16);
-  --text: #162336;
-  --text-2: #445a75;
-  --muted: #6f849f;
-  --muted-2: #98abc2;
-  --accent: #2563eb;
+  --bg: #f3f6fb;
+  --bg-glow: radial-gradient(ellipse 90% 42% at 20% -4%, rgba(59, 130, 246, 0.11), transparent 62%),
+             radial-gradient(ellipse 75% 36% at 88% 2%, rgba(99, 102, 241, 0.09), transparent 65%);
+  --card: rgba(255, 255, 255, 0.88);
+  --card-solid: #ffffff;
+  --card-glass: rgba(255, 255, 255, 0.78);
+  --surface: #e8eef7;
+  --surface-2: #dce5f1;
+  --border: rgba(15, 23, 42, 0.06);
+  --border-2: rgba(15, 23, 42, 0.13);
+  --text: #111b2b;
+  --text-2: #44566e;
+  --muted: #6f829a;
+  --muted-2: #98a9be;
+  --accent: #3b82f6;
   --accent-fg: #ffffff;
-  --accent-soft: rgba(37, 99, 235, 0.10);
-  --accent-border: rgba(37, 99, 235, 0.26);
+  --accent-soft: rgba(59, 130, 246, 0.10);
+  --accent-border: rgba(59, 130, 246, 0.25);
   --full-bg: #eff5ff;
-  --full-border: rgba(37, 99, 235, 0.26);
-  --heat-0: #e2e9f2;
+  --full-border: rgba(59, 130, 246, 0.25);
+  --heat-0: #e3eaf4;
   --heat-1: #bfdbfe;
   --heat-2: #93c5fd;
   --heat-3: #60a5fa;
-  --heat-4: #2563eb;
+  --heat-4: #3b82f6;
+  --shadow-card: 0 3px 14px rgba(15, 23, 42, 0.045), 0 12px 30px rgba(15, 23, 42, 0.035);
+  --shadow-float: 0 12px 32px rgba(15, 23, 42, 0.11), 0 2px 6px rgba(15, 23, 42, 0.04);
 }
 :root.dark[data-color-theme="mist"] {
-  --bg: #0b1018;
-  --bg-glow: radial-gradient(ellipse 80% 35% at 50% -10%, rgba(96, 165, 250, 0.10), transparent 70%);
-  --card: #121a26;
-  --card-glass: rgba(11, 16, 24, 0.84);
+  --bg: #0a0f18;
+  --bg-glow: radial-gradient(ellipse 85% 42% at 22% -4%, rgba(96, 165, 250, 0.15), transparent 66%),
+             radial-gradient(ellipse 70% 36% at 88% 0%, rgba(129, 140, 248, 0.10), transparent 66%);
+  --card: rgba(18, 26, 38, 0.84);
+  --card-solid: #121a26;
+  --card-glass: rgba(18, 26, 38, 0.78);
   --surface: #1a2434;
   --surface-2: #222f43;
   --border: rgba(228, 238, 251, 0.08);
@@ -224,15 +253,17 @@
   --muted-2: #586c85;
   --accent: #60a5fa;
   --accent-fg: #07172b;
-  --accent-soft: rgba(96, 165, 250, 0.13);
+  --accent-soft: rgba(96, 165, 250, 0.14);
   --accent-border: rgba(96, 165, 250, 0.30);
-  --full-bg: rgba(96, 165, 250, 0.07);
+  --full-bg: rgba(96, 165, 250, 0.08);
   --full-border: rgba(96, 165, 250, 0.28);
   --heat-0: #1a2434;
   --heat-1: rgba(96, 165, 250, 0.24);
-  --heat-2: rgba(96, 165, 250, 0.46);
-  --heat-3: rgba(96, 165, 250, 0.72);
+  --heat-2: rgba(96, 165, 250, 0.48);
+  --heat-3: rgba(96, 165, 250, 0.74);
   --heat-4: #60a5fa;
+  --shadow-card: 0 1px 0 rgba(228, 238, 251, 0.04) inset, 0 10px 28px rgba(0, 0, 0, 0.38);
+  --shadow-float: 0 14px 36px rgba(0, 0, 0, 0.52), 0 1px 0 rgba(228, 238, 251, 0.07) inset;
 }
 
 body {
@@ -271,29 +302,52 @@ button:not(:disabled):active, a:active, [role="button"]:active, [data-tap]:activ
   transform: scale(0.975);
 }
 
-/* ===== 瑞士工业 × Linear 暗黑基础视觉系统 ===== */
+/* ===== 京都纸感编辑风 × Apple 呼吸光影风 基础视觉系统 ===== */
 .ht-page {
   min-height: 100dvh;
   background-color: var(--bg);
   background-image: var(--bg-glow);
   background-repeat: no-repeat;
   color: var(--text);
+  position: relative;
+}
+.ht-paper-grain {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.024;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.ht-display {
+  font-family: var(--font-display);
 }
 .ht-wrap {
   max-width: 32rem;
   margin: 0 auto;
   padding: 1rem 1rem 1.75rem;
+  position: relative;
+  z-index: 2;
 }
 .ht-card {
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 1rem;
+  border-radius: 1.25rem;
   box-shadow: var(--shadow-card);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 .ht-surface {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 0.875rem;
+  border-radius: 0.95rem;
+}
+.ht-floating-nav {
+  background: var(--card-glass);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-float);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
 }
 .ht-title {
   font-size: 1.45rem;
@@ -401,9 +455,9 @@ button:not(:disabled):active, a:active, [role="button"]:active, [data-tap]:activ
   width: 100%;
   max-height: 88vh;
   overflow-y: auto;
-  background: var(--card);
+  background: var(--card-solid);
   border: 1px solid var(--border-2);
-  border-radius: 1.25rem 1.25rem 0 0;
+  border-radius: 1.5rem 1.5rem 0 0;
   padding: 1.25rem;
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
   color: var(--text);
@@ -411,15 +465,15 @@ button:not(:disabled):active, a:active, [role="button"]:active, [data-tap]:activ
 @media (min-width: 640px) {
   .ht-sheet {
     max-width: 28rem;
-    border-radius: 1.25rem;
+    border-radius: 1.5rem;
   }
 }
 .ht-divider { border-top: 1px solid var(--border); }
 
 .ht-bar-glass {
   background: var(--card-glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
 }
 
 /* 声景面板动态三柱均衡器 */
@@ -434,4 +488,74 @@ button:not(:disabled):active, a:active, [role="button"]:active, [data-tap]:activ
   border-radius: 9999px;
   background: var(--accent);
   animation: ht-eq-bounce 0.85s ease-in-out infinite;
+}
+
+/* 打卡勾选描边绘制与涟漪微动效 */
+@keyframes ht-check-draw {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+.ht-check-animate svg path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 0;
+  animation: ht-check-draw 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes ht-burst-ring {
+  0% { transform: scale(0.8); opacity: 0.72; }
+  100% { transform: scale(1.85); opacity: 0; }
+}
+.ht-burst-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2px solid var(--accent);
+  pointer-events: none;
+  animation: ht-burst-ring 0.48s ease-out forwards;
+}
+
+/* 欢迎页小猫轻柔浮漂 */
+@keyframes ht-soft-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+.ht-soft-float {
+  animation: ht-soft-float 3.8s ease-in-out infinite;
+}
+
+/* 方向 A：60 刻度精密流光瓷盘表盘（哑光微弧高光陶瓷底盘） */
+.ht-dial-bg {
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card), 0 0 0 1px rgba(255, 255, 255, 0.25) inset;
+}
+:root.dark .ht-dial-bg {
+  box-shadow: var(--shadow-card), 0 0 0 1px rgba(255, 248, 235, 0.06) inset;
+}
+
+.ht-dial-core {
+  background: radial-gradient(
+    circle at 36% 26%,
+    rgba(255, 255, 255, 0.65) 0%,
+    var(--card-solid) 68%,
+    rgba(45, 35, 24, 0.035) 100%
+  );
+  border: 1px solid var(--border);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.03) inset;
+}
+:root.dark .ht-dial-core {
+  background: radial-gradient(
+    circle at 36% 26%,
+    rgba(255, 250, 240, 0.065) 0%,
+    var(--card-solid) 68%,
+    rgba(0, 0, 0, 0.22) 100%
+  );
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.24) inset;
+}
+
+@keyframes ht-dial-dot-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.75); }
+}
+.ht-dial-dot {
+  animation: ht-dial-dot-pulse 1.6s ease-in-out infinite;
 }

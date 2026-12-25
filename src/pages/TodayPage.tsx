@@ -109,6 +109,16 @@ export default function TodayPage() {
   const isToday = selectedDate === currentToday;
   const completedCount = scheduledHabits.filter((h) => isCheckedIn(h.id, selectedDate)).length;
   const completionPct = scheduledHabits.length > 0 ? Math.round((completedCount / scheduledHabits.length) * 100) : 0;
+  const focusMinutesToday = useMemo(
+    () => (state.pomodoroRecords || [])
+      .filter((r) => r.date === selectedDate)
+      .reduce((sum, r) => sum + r.minutes, 0),
+    [state.pomodoroRecords, selectedDate],
+  );
+  const focusRingPct = Math.min(100, Math.round((focusMinutesToday / 60) * 100));
+  const outerRingC = 2 * Math.PI * 28;
+  const innerRingC = 2 * Math.PI * 19;
+  const isAllDoneToday = scheduledHabits.length > 0 && completedCount === scheduledHabits.length;
 
   const { doneByDay, skippedSet } = useMemo(() => {
     const map = new Map<string, number>();
@@ -192,138 +202,187 @@ export default function TodayPage() {
   return (
     <div className="ht-page">
       <div className="ht-wrap">
-        {/* 顶部标题区：日期 + 极简图标工具 */}
-        <div className="flex items-start justify-between gap-2 mb-3">
-          <div className="min-w-0">
-            <h1 className="ht-title !text-xl truncate">{formatDate(selectedDate, lang)}</h1>
-            <p className="ht-sub mt-0.5 ht-num">
-              {activeHabits.length === 0
-                ? t('today.noHabits')
-                : scheduledHabits.length === 0
-                  ? t('today.noScheduled')
-                  : isToday
-                    ? t('today.todayDone', { done: completedCount, total: scheduledHabits.length })
-                    : t('today.dayDone', { done: completedCount, total: scheduledHabits.length })}
-            </p>
+        {/* A + C 合体 Hero 区块：杂志衬线大日期 + Apple 双闭环进度 + 轻盈 7 天条 */}
+        <div className="mb-3.5">
+          <div className="flex items-start justify-between gap-3 mb-2.5">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="ht-display text-[26px] font-bold tracking-tight leading-tight truncate" style={{ color: 'var(--text)' }}>
+                  {formatDate(selectedDate, lang)}
+                </h1>
+              </div>
+              <p className="ht-sub mt-1 ht-num">
+                {activeHabits.length === 0
+                  ? t('today.noHabits')
+                  : scheduledHabits.length === 0
+                    ? t('today.noScheduled')
+                    : isToday
+                      ? t('today.todayDone', { done: completedCount, total: scheduledHabits.length })
+                      : t('today.dayDone', { done: completedCount, total: scheduledHabits.length })}
+              </p>
+              <div className="flex items-center gap-2 mt-2">
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium ht-num" style={{ color: 'var(--text-2)' }}>
+                  <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--accent)' }} />
+                  {t('today.habitRingLabel')} {completionPct}%
+                </span>
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium ht-num" style={{ color: 'var(--text-2)' }}>
+                  <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--green)' }} />
+                  {t('today.focusToday', { minutes: focusMinutesToday })}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-col items-end gap-1.5 shrink-0">
+              <div className="flex items-center gap-1">
+                {activeHabits.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => updateSettings({ todayGroupByTime: !groupByTime })}
+                    className="ht-icon-btn"
+                    style={
+                      groupByTime
+                        ? { background: 'var(--accent-soft)', color: 'var(--accent)', borderColor: 'var(--accent-border)' }
+                        : undefined
+                    }
+                    title={groupByTime ? t('today.viewGroup') : t('today.viewList')}
+                    aria-label={groupByTime ? t('today.viewGroup') : t('today.viewList')}
+                  >
+                    <UiIcon name={groupByTime ? 'layers' : 'list'} size={17} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowCal(!showCal)}
+                  className="ht-icon-btn"
+                  style={
+                    showCal
+                      ? { background: 'var(--accent-soft)', color: 'var(--accent)', borderColor: 'var(--accent-border)' }
+                      : undefined
+                  }
+                  title={t('today.calendar')}
+                  aria-label={t('today.calendar')}
+                >
+                  <UiIcon name="calendar" size={17} />
+                </button>
+              </div>
+
+              {/* Apple 双闭环：外环习惯完成率 / 内环今日专注时长 */}
+              <div className="relative w-16 h-16 flex items-center justify-center">
+                <svg width="68" height="68" viewBox="0 0 68 68" className="-rotate-90">
+                  <circle cx="34" cy="34" r="28" fill="none" stroke="var(--surface-2)" strokeWidth="5.5" />
+                  <circle
+                    cx="34"
+                    cy="34"
+                    r="28"
+                    fill="none"
+                    stroke="var(--accent)"
+                    strokeWidth="5.5"
+                    strokeLinecap="round"
+                    strokeDasharray={outerRingC}
+                    strokeDashoffset={outerRingC * (1 - completionPct / 100)}
+                    className="transition-all duration-500 ease-out"
+                  />
+                  <circle cx="34" cy="34" r="19" fill="none" stroke="var(--surface-2)" strokeWidth="5" />
+                  <circle
+                    cx="34"
+                    cy="34"
+                    r="19"
+                    fill="none"
+                    stroke="var(--green)"
+                    strokeWidth="5"
+                    strokeLinecap="round"
+                    strokeDasharray={innerRingC}
+                    strokeDashoffset={innerRingC * (1 - focusRingPct / 100)}
+                    className="transition-all duration-500 ease-out"
+                  />
+                </svg>
+                <span className="absolute ht-num text-[11px] font-bold" style={{ color: 'var(--text)' }}>
+                  {completionPct}%
+                </span>
+              </div>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0 pt-0.5">
-            {activeHabits.length > 0 && (
-              <button
-                type="button"
-                onClick={() => updateSettings({ todayGroupByTime: !groupByTime })}
-                className="ht-icon-btn"
-                style={
-                  groupByTime
-                    ? { background: 'var(--accent-soft)', color: 'var(--accent)', borderColor: 'var(--accent-border)' }
-                    : undefined
-                }
-                title={groupByTime ? t('today.viewGroup') : t('today.viewList')}
-                aria-label={groupByTime ? t('today.viewGroup') : t('today.viewList')}
-              >
-                <UiIcon name={groupByTime ? 'layers' : 'list'} size={17} />
-              </button>
-            )}
+          {/* 轻盈一体化 7 天横向周历条 */}
+          <div
+            className="flex items-center gap-0.5 pt-2.5 border-t"
+            style={{ borderColor: 'var(--border)' }}
+          >
             <button
               type="button"
-              onClick={() => setShowCal(!showCal)}
-              className="ht-icon-btn"
-              style={
-                showCal
-                  ? { background: 'var(--accent-soft)', color: 'var(--accent)', borderColor: 'var(--accent-border)' }
-                  : undefined
-              }
-              title={t('today.calendar')}
-              aria-label={t('today.calendar')}
+              onClick={() => shift(-1)}
+              className="ht-icon-btn !w-7 !h-10 shrink-0"
+              aria-label={t('today.prevDay')}
             >
-              <UiIcon name="calendar" size={17} />
+              <UiIcon name="chevron-left" size={15} />
+            </button>
+            <div className="grid grid-cols-7 gap-1 flex-1">
+              {weekStrip.map((day) => {
+                const isSelected = day.ds === selectedDate;
+                const isDayToday = day.ds === currentToday;
+                return (
+                  <button
+                    key={day.ds}
+                    type="button"
+                    onClick={() => setSelectedDate(day.ds)}
+                    className="flex flex-col items-center justify-center py-1.5 rounded-2xl transition-all"
+                    style={
+                      isSelected
+                        ? {
+                            background: 'var(--accent)',
+                            color: 'var(--accent-fg)',
+                            boxShadow: '0 4px 12px var(--accent-soft)',
+                          }
+                        : isDayToday
+                          ? { background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border-2)' }
+                          : { color: 'var(--text-2)' }
+                    }
+                  >
+                    <span className="text-[10px] leading-none opacity-75">{day.weekday}</span>
+                    <span className="text-xs font-bold ht-num mt-1 leading-none">{day.dayNum}</span>
+                    <span
+                      className="w-1 h-1 rounded-full mt-1"
+                      style={{
+                        background:
+                          day.ratio >= 1
+                            ? isSelected
+                              ? 'currentColor'
+                              : 'var(--accent)'
+                            : day.ratio > 0
+                              ? isSelected
+                                ? 'rgba(255,255,255,0.65)'
+                                : 'var(--heat-2)'
+                              : 'transparent',
+                      }}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => shift(1)}
+              disabled={isToday}
+              className={`ht-icon-btn !w-7 !h-10 shrink-0 ${isToday ? 'opacity-25' : ''}`}
+              aria-label={t('today.nextDay')}
+            >
+              <UiIcon name="chevron-right" size={15} />
             </button>
           </div>
         </div>
 
-        {/* 7 天横向周历条 */}
-        <div className="ht-card px-2 py-2 mb-3 flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => shift(-1)}
-            className="ht-icon-btn !w-7 !h-10 shrink-0"
-            aria-label={t('today.prevDay')}
+        {/* 今日全部达成温柔庆祝条 */}
+        {isAllDoneToday && (
+          <div
+            className="ht-card px-3.5 py-2.5 mb-3 flex items-center justify-center gap-1.5 text-xs font-semibold"
+            style={{
+              background: 'var(--accent-soft)',
+              borderColor: 'var(--accent-border)',
+              color: 'var(--accent)',
+            }}
           >
-            <UiIcon name="chevron-left" size={15} />
-          </button>
-          <div className="grid grid-cols-7 gap-1 flex-1">
-            {weekStrip.map((day) => {
-              const isSelected = day.ds === selectedDate;
-              const isDayToday = day.ds === currentToday;
-              return (
-                <button
-                  key={day.ds}
-                  type="button"
-                  onClick={() => setSelectedDate(day.ds)}
-                  className="flex flex-col items-center justify-center py-1.5 rounded-xl transition-all"
-                  style={
-                    isSelected
-                      ? { background: 'var(--accent)', color: 'var(--accent-fg)' }
-                      : isDayToday
-                        ? { background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border-2)' }
-                        : { color: 'var(--text-2)' }
-                  }
-                >
-                  <span className="text-[10px] leading-none opacity-75">{day.weekday}</span>
-                  <span className="text-xs font-bold ht-num mt-1 leading-none">{day.dayNum}</span>
-                  <span
-                    className="w-1 h-1 rounded-full mt-1"
-                    style={{
-                      background:
-                        day.ratio >= 1
-                          ? isSelected
-                            ? 'currentColor'
-                            : 'var(--accent)'
-                          : day.ratio > 0
-                            ? isSelected
-                              ? 'rgba(255,255,255,0.6)'
-                              : 'var(--heat-2)'
-                            : 'transparent',
-                    }}
-                  />
-                </button>
-              );
-            })}
-          </div>
-          <button
-            type="button"
-            onClick={() => shift(1)}
-            disabled={isToday}
-            className={`ht-icon-btn !w-7 !h-10 shrink-0 ${isToday ? 'opacity-25' : ''}`}
-            aria-label={t('today.nextDay')}
-          >
-            <UiIcon name="chevron-right" size={15} />
-          </button>
-        </div>
-
-        {/* 今日完成率紧凑进度条锚点 */}
-        {scheduledHabits.length > 0 && (
-          <div className="ht-card px-3.5 py-2.5 mb-3">
-            <div className="flex items-center justify-between text-[11px] mb-1.5">
-              <span className="font-medium ht-num" style={{ color: 'var(--text-2)' }}>
-                {completedCount}/{scheduledHabits.length}
-              </span>
-              <span
-                className="font-bold ht-num"
-                style={{ color: completionPct === 100 ? 'var(--accent)' : 'var(--text)' }}
-              >
-                {completionPct}%
-              </span>
-            </div>
-            <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--surface-2)' }}>
-              <div
-                className="h-full rounded-full transition-all duration-300"
-                style={{
-                  width: `${completionPct}%`,
-                  background: 'var(--accent)',
-                }}
-              />
-            </div>
+            <UiIcon name="sparkles" size={14} />
+            <span>{t('today.allDoneBanner')}</span>
           </div>
         )}
 

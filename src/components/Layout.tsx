@@ -42,13 +42,14 @@ export default function Layout() {
   const isFocusing = Boolean(state.activePomodoro);
 
   return (
-    <div className="min-h-dvh flex flex-col" style={{ background: 'var(--bg)' }}>
+    <div className="min-h-dvh flex flex-col relative" style={{ background: 'var(--bg)' }}>
+      <div className="ht-paper-grain" aria-hidden="true" />
       {/* 极简毛玻璃顶栏：左侧专注胶囊 / 右侧轻图标按钮 + 账号 */}
       <header
         className="sticky top-0 z-30 ht-bar-glass"
         style={{ borderBottom: '1px solid var(--border)' }}
       >
-        <div className="max-w-lg mx-auto flex items-center justify-between px-3.5 h-13 gap-2">
+        <div className="max-w-lg mx-auto flex items-center justify-between px-4 h-14 gap-2">
           <button
             onClick={() => navigate(isFocusing ? '/pomodoro-timer' : '/pomodoro')}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition-all"
@@ -137,24 +138,24 @@ export default function Layout() {
       {showShare && <ShareModal open={showShare} onClose={() => setShowShare(false)} />}
       {showProfile && <ProfileModal user={user} onClose={() => setShowProfile(false)} />}
 
-      <main className="flex-1 pb-22">
+      <main className="flex-1 pb-28 relative z-[2]">
         <Outlet />
       </main>
       <PomodoroOverlay />
 
-      {/* 底部 5 Tab：纯矢量图标 + 顶栏极简指示点 */}
+      {/* 底部 5 Tab：Apple C 悬浮毛玻璃药丸胶囊底栏 */}
       <nav
-        className="fixed bottom-0 inset-x-0 z-30 ht-bar-glass"
-        style={{ borderTop: '1px solid var(--border)' }}
+        className="fixed left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.5rem)] max-w-[460px] rounded-full ht-floating-nav px-1.5 py-1.5"
+        style={{ bottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))' }}
       >
-        <div className="max-w-lg mx-auto flex justify-around px-1 py-1.5">
+        <div className="flex items-center justify-around">
           {tabs.map((tab) => {
             const badge = badgeForTab(tab.to);
             return (
               <NavLink
                 key={tab.to}
                 to={tab.to}
-                className="relative flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-[10px] gap-1 transition-colors"
+                className="relative flex-1 flex flex-col items-center justify-center py-1.5 px-1.5 rounded-full text-[10px] gap-1 transition-all"
                 style={({ isActive }) => ({
                   color: isActive ? 'var(--accent)' : 'var(--muted)',
                   background: isActive ? 'var(--accent-soft)' : 'transparent',
@@ -163,11 +164,11 @@ export default function Layout() {
               >
                 {({ isActive }) => (
                   <>
-                    <UiIcon name={tab.icon} size={19} strokeWidth={isActive ? 2.1 : 1.7} />
+                    <UiIcon name={tab.icon} size={19} strokeWidth={isActive ? 2.15 : 1.75} />
                     <span className="leading-none">{tab.label}</span>
                     {badge > 0 && (
                       <span
-                        className="absolute top-0.5 right-1 min-w-[15px] h-[15px] px-1 rounded-full text-[9px] leading-[15px] text-center font-semibold"
+                        className="absolute top-0.5 right-2 min-w-[15px] h-[15px] px-1 rounded-full text-[9px] leading-[15px] text-center font-semibold"
                         style={{ background: 'var(--red)', color: '#fff' }}
                       >
                         {badge > 99 ? '99+' : badge}

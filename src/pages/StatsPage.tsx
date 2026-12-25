@@ -206,13 +206,7 @@ export default function StatsPage() {
     return { habit: h, weekCount, monthCount, total, streak };
   });
 
-  const statCards = [
-    { num: `${weekRate}%`, label: t('stats.thisWeek') },
-    { num: `${monthStats.rate}%`, label: t('stats.thisMonth') },
-    { num: `${yearStats.rate}%`, label: t('stats.thisYear') },
-    { num: `${todayProgress.done}/${todayProgress.scheduled}`, label: t('stats.today') },
-  ];
-
+  const weekRingC = 2 * Math.PI * 26;
   const earlierLabel = t('stats.earlierPeriod');
   const newerLabel = t('stats.newerPeriod');
 
@@ -271,28 +265,74 @@ export default function StatsPage() {
           </span>
         </button>
 
-        {/* 概览 */}
-        <div className="grid grid-cols-4 gap-2 mb-2">
-          {statCards.map((c) => (
-            <div key={c.label} className="ht-card py-3 text-center">
-              <div className="text-base font-bold ht-num" style={{ color: 'var(--text)' }}>{c.num}</div>
-              <div className="text-[10px] mt-0.5" style={{ color: 'var(--muted)' }}>{c.label}</div>
+        {/* 非对称 Bento 概览仪表盘 */}
+        <div className="grid grid-cols-5 gap-2.5 mb-2.5">
+          <div className="ht-card col-span-3 p-3.5 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium" style={{ color: 'var(--muted)' }}>{t('stats.thisWeek')}</div>
+              <div className="ht-display ht-num text-3xl font-bold leading-tight mt-0.5" style={{ color: 'var(--text)' }}>
+                {weekRate}%
+              </div>
+              <div className="inline-flex items-center gap-1 mt-1.5 text-[10.5px] font-medium px-2 py-0.5 rounded-full ht-num" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+                <UiIcon name="flame" size={11} />
+                <span>{t('stats.longestStreak')} {maxStreak}</span>
+              </div>
             </div>
-          ))}
-        </div>
-        <div className="grid grid-cols-2 gap-2 mb-4">
-          <div className="ht-card py-3 text-center">
-            <div className="text-lg font-bold ht-num" style={{ color: 'var(--text)' }}>{goalsMetCount}</div>
-            <div className="text-[10px]" style={{ color: 'var(--muted)' }}>{t('stats.goalsMet')}</div>
-            <div className="text-[9px] mt-0.5 ht-num" style={{ color: 'var(--muted-2)' }}>
-              {t('stats.goalsSub', { exceeded: goalsExceeded, active: goalsActive })}
+            <div className="relative w-16 h-16 shrink-0 flex items-center justify-center">
+              <svg width="64" height="64" viewBox="0 0 64 64" className="-rotate-90">
+                <circle cx="32" cy="32" r="26" fill="none" stroke="var(--surface-2)" strokeWidth="5.5" />
+                <circle
+                  cx="32"
+                  cy="32"
+                  r="26"
+                  fill="none"
+                  stroke="var(--accent)"
+                  strokeWidth="5.5"
+                  strokeLinecap="round"
+                  strokeDasharray={weekRingC}
+                  strokeDashoffset={weekRingC * (1 - Math.min(100, Math.max(0, weekRate)) / 100)}
+                  className="transition-all duration-500 ease-out"
+                />
+              </svg>
+              <UiIcon name="checkin" size={17} className="absolute text-[var(--accent)]" />
             </div>
           </div>
-          <div className="ht-card py-3 text-center">
-            <div className="text-lg font-bold ht-num" style={{ color: 'var(--text)' }}>{Math.round(totalPomodoroMinutes / 60)}h</div>
-            <div className="text-[10px]" style={{ color: 'var(--muted)' }}>{t('stats.totalFocus')}</div>
-            <div className="text-[9px] mt-0.5 ht-num" style={{ color: 'var(--muted-2)' }}>
-              {t('stats.totalFocusMins', { mins: totalPomodoroMinutes })}
+
+          <div className="col-span-2 flex flex-col gap-2.5">
+            <div className="ht-card flex-1 px-3 py-2.5 flex flex-col justify-center">
+              <div className="text-[10px]" style={{ color: 'var(--muted)' }}>{t('stats.thisMonth')}</div>
+              <div className="ht-display ht-num text-xl font-bold leading-tight mt-0.5" style={{ color: 'var(--text)' }}>
+                {monthStats.rate}%
+              </div>
+            </div>
+            <div className="ht-card flex-1 px-3 py-2.5 flex flex-col justify-center">
+              <div className="text-[10px]" style={{ color: 'var(--muted)' }}>{t('stats.totalFocus')}</div>
+              <div className="flex items-baseline gap-1 mt-0.5">
+                <span className="ht-display ht-num text-xl font-bold leading-tight" style={{ color: 'var(--green)' }}>
+                  {Math.round(totalPomodoroMinutes / 60)}h
+                </span>
+                <span className="text-[9.5px] ht-num truncate" style={{ color: 'var(--muted-2)' }}>
+                  {totalPomodoroMinutes}m
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2 mb-4">
+          <div className="ht-card py-2.5 px-2 text-center">
+            <div className="ht-num text-base font-bold" style={{ color: 'var(--text)' }}>{yearStats.rate}%</div>
+            <div className="text-[10px] mt-0.5" style={{ color: 'var(--muted)' }}>{t('stats.thisYear')}</div>
+          </div>
+          <div className="ht-card py-2.5 px-2 text-center">
+            <div className="ht-num text-base font-bold" style={{ color: 'var(--text)' }}>{todayProgress.done}/{todayProgress.scheduled}</div>
+            <div className="text-[10px] mt-0.5" style={{ color: 'var(--muted)' }}>{t('stats.today')}</div>
+          </div>
+          <div className="ht-card py-2.5 px-2 text-center">
+            <div className="ht-num text-base font-bold" style={{ color: 'var(--text)' }}>{goalsMetCount}</div>
+            <div className="text-[10px] mt-0.5" style={{ color: 'var(--muted)' }}>{t('stats.goalsMet')}</div>
+            <div className="text-[9px] mt-0.5 ht-num truncate" style={{ color: 'var(--muted-2)' }}>
+              {t('stats.goalsSub', { exceeded: goalsExceeded, active: goalsActive })}
             </div>
           </div>
         </div>

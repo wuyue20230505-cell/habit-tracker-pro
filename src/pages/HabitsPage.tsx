@@ -21,6 +21,7 @@ export default function HabitsPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const activeHabits = state.habits.filter((h) => !h.archived);
   const archivedHabits = state.habits.filter((h) => h.archived);
@@ -126,58 +127,76 @@ export default function HabitsPage() {
                       )}
                     </p>
                   </div>
-                  <UiIcon name="chevron-right" size={16} className="shrink-0 opacity-45" />
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setExpandedId((prev) => (prev === h.id ? null : h.id));
+                    }}
+                    className="ht-icon-btn shrink-0"
+                    style={
+                      expandedId === h.id
+                        ? { background: 'var(--surface)', color: 'var(--text)', borderColor: 'var(--border)' }
+                        : undefined
+                    }
+                    aria-expanded={expandedId === h.id}
+                    aria-label={h.name}
+                  >
+                    <UiIcon name="more" size={17} />
+                  </button>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-1.5 mt-3 pt-2.5 border-t border-[var(--border)]">
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => moveHabit(h.id, -1)}
-                      disabled={idx === 0}
-                      className="ht-btn !px-2 !py-1 disabled:opacity-30 inline-flex items-center"
-                      aria-label={t('habits.moveUp')}
-                      title={t('habits.moveUp')}
-                    >
-                      <UiIcon name="arrow-up" size={13} />
-                    </button>
-                    <button
-                      onClick={() => moveHabit(h.id, 1)}
-                      disabled={idx === activeHabits.length - 1}
-                      className="ht-btn !px-2 !py-1 disabled:opacity-30 inline-flex items-center"
-                      aria-label={t('habits.moveDown')}
-                      title={t('habits.moveDown')}
-                    >
-                      <UiIcon name="arrow-down" size={13} />
-                    </button>
+                {expandedId === h.id && (
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 mt-3 pt-2.5 border-t border-[var(--border)]">
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => moveHabit(h.id, -1)}
+                        disabled={idx === 0}
+                        className="ht-btn !px-2 !py-1 disabled:opacity-30 inline-flex items-center"
+                        aria-label={t('habits.moveUp')}
+                        title={t('habits.moveUp')}
+                      >
+                        <UiIcon name="arrow-up" size={13} />
+                      </button>
+                      <button
+                        onClick={() => moveHabit(h.id, 1)}
+                        disabled={idx === activeHabits.length - 1}
+                        className="ht-btn !px-2 !py-1 disabled:opacity-30 inline-flex items-center"
+                        aria-label={t('habits.moveDown')}
+                        title={t('habits.moveDown')}
+                      >
+                        <UiIcon name="arrow-down" size={13} />
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <button
+                        onClick={() => navigate(`/habits/${h.id}`)}
+                        className="ht-btn !px-2 !py-1 !text-[11px] whitespace-nowrap"
+                      >
+                        {t('common.detail')}
+                      </button>
+                      <button
+                        onClick={() => { setEditingHabit(h); setFormOpen(true); }}
+                        className="ht-btn !px-2 !py-1 !text-[11px] whitespace-nowrap"
+                      >
+                        {t('common.edit')}
+                      </button>
+                      <button
+                        onClick={() => dispatch({ type: 'ARCHIVE_HABIT', payload: h.id })}
+                        className="ht-btn !px-2 !py-1 !text-[11px] whitespace-nowrap"
+                      >
+                        {t('habits.archive')}
+                      </button>
+                      <button
+                        onClick={() => setDeletingId(h.id)}
+                        className="text-[11px] px-2 py-1 rounded-lg whitespace-nowrap font-medium"
+                        style={{ color: 'var(--red)', background: 'rgba(217,72,72,.09)', border: '1px solid rgba(217,72,72,.2)' }}
+                      >
+                        {t('common.delete')}
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-1">
-                    <button
-                      onClick={() => navigate(`/habits/${h.id}`)}
-                      className="ht-btn !px-2 !py-1 !text-[11px] whitespace-nowrap"
-                    >
-                      {t('common.detail')}
-                    </button>
-                    <button
-                      onClick={() => { setEditingHabit(h); setFormOpen(true); }}
-                      className="ht-btn !px-2 !py-1 !text-[11px] whitespace-nowrap"
-                    >
-                      {t('common.edit')}
-                    </button>
-                    <button
-                      onClick={() => dispatch({ type: 'ARCHIVE_HABIT', payload: h.id })}
-                      className="ht-btn !px-2 !py-1 !text-[11px] whitespace-nowrap"
-                    >
-                      {t('habits.archive')}
-                    </button>
-                    <button
-                      onClick={() => setDeletingId(h.id)}
-                      className="text-[11px] px-2 py-1 rounded-lg whitespace-nowrap font-medium"
-                      style={{ color: 'var(--red)', background: 'rgba(220,38,38,.09)', border: '1px solid rgba(220,38,38,.2)' }}
-                    >
-                      {t('common.delete')}
-                    </button>
-                  </div>
-                </div>
+                )}
               </div>
               );
             })}

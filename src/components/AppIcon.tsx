@@ -42,7 +42,15 @@ export type UiIconName =
   | 'headphones'
   | 'stop'
   | 'replace'
-  | 'pin';
+  | 'pin'
+  | 'eye'
+  | 'eye-off'
+  | 'camera'
+  | 'sparkles'
+  | 'heart'
+  | 'chevron-up'
+  | 'chevron-down'
+  | 'sun';
 
 interface UiIconProps {
   name: UiIconName;
@@ -356,6 +364,61 @@ export function UiIcon({ name, size = 18, className = '', strokeWidth = 1.8 }: U
       return (
         <Svg size={size} strokeWidth={strokeWidth} className={className}>
           <path d="M12 17v5M8.5 4.5h7l-1 5.5 2.5 3H7l2.5-3z" fill="currentColor" fillOpacity="0.18" />
+        </Svg>
+      );
+    case 'eye':
+      return (
+        <Svg size={size} strokeWidth={strokeWidth} className={className}>
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" fill="currentColor" fillOpacity="0.1" />
+          <circle cx="12" cy="12" r="3" fill="currentColor" fillOpacity="0.18" />
+        </Svg>
+      );
+    case 'eye-off':
+      return (
+        <Svg size={size} strokeWidth={strokeWidth} className={className}>
+          <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+          <path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c6.5 0 10 7 10 7a13 13 0 0 1-1.7 2.7" />
+          <path d="M6.6 6.6A13.5 13.5 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6" />
+          <path d="M2 2 22 22" />
+        </Svg>
+      );
+    case 'camera':
+      return (
+        <Svg size={size} strokeWidth={strokeWidth} className={className}>
+          <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h2L10 4h4l1.5 2h2A2.5 2.5 0 0 1 20 8.5v9A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5z" fill="currentColor" fillOpacity="0.12" />
+          <circle cx="12" cy="12.5" r="3.5" fill="currentColor" fillOpacity="0.18" />
+        </Svg>
+      );
+    case 'sparkles':
+      return (
+        <Svg size={size} strokeWidth={strokeWidth} className={className}>
+          <path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z" fill="currentColor" fillOpacity="0.16" />
+          <path d="M18.5 17.5 19.3 20l2.5.8-2.5.8-.8 2.5-.8-2.5-2.5-.8 2.5-.8z" strokeWidth={1.5} />
+        </Svg>
+      );
+    case 'heart':
+      return (
+        <Svg size={size} strokeWidth={strokeWidth} className={className}>
+          <path d="M12 20s-7-4.4-8.8-9C2 7.8 4 4.5 7.5 4.5c2 0 3.5 1.1 4.5 2.6 1-1.5 2.5-2.6 4.5-2.6 3.5 0 5.5 3.3 4.3 6.5-1.8 4.6-8.8 9-8.8 9Z" fill="currentColor" fillOpacity="0.18" />
+        </Svg>
+      );
+    case 'chevron-up':
+      return (
+        <Svg size={size} strokeWidth={strokeWidth} className={className}>
+          <path d="m6 14.5 6-6 6 6" />
+        </Svg>
+      );
+    case 'chevron-down':
+      return (
+        <Svg size={size} strokeWidth={strokeWidth} className={className}>
+          <path d="m6 9.5 6 6 6-6" />
+        </Svg>
+      );
+    case 'sun':
+      return (
+        <Svg size={size} strokeWidth={strokeWidth} className={className}>
+          <circle cx="12" cy="12" r="4" fill="currentColor" fillOpacity="0.18" />
+          <path d="M12 3v2M12 19v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M3 12h2M19 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
         </Svg>
       );
   }

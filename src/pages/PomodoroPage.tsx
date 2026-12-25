@@ -6,24 +6,9 @@ import { today } from '../utils/date';
 import { unlockAudio } from '../utils/audio';
 import { showToast } from '../utils/toast';
 import { HabitIcon, UiIcon } from '../components/AppIcon';
+import PrecisionDial from '../components/PrecisionDial';
 
 type Mode = 'work' | 'stopwatch' | 'break';
-
-// 24 刻度博朗/Linear 风格精密表盘刻度坐标
-const DIAL_TICKS = Array.from({ length: 24 }, (_, i) => {
-  const angle = (i * 15 - 90) * (Math.PI / 180);
-  const isMajor = i % 6 === 0;
-  const rOuter = 96;
-  const rInner = isMajor ? 89 : 92;
-  return {
-    i,
-    isMajor,
-    x1: 100 + rInner * Math.cos(angle),
-    y1: 100 + rInner * Math.sin(angle),
-    x2: 100 + rOuter * Math.cos(angle),
-    y2: 100 + rOuter * Math.sin(angle),
-  };
-});
 
 export default function PomodoroPage() {
   const navigate = useNavigate();
@@ -158,8 +143,6 @@ export default function PomodoroPage() {
   const isStopwatch = mode === 'stopwatch';
   const modeAccent = isBreak ? 'var(--green)' : isStopwatch ? 'var(--orange)' : 'var(--accent)';
   const modeFg = isBreak || isStopwatch ? '#ffffff' : 'var(--accent-fg)';
-  const ringR = 80;
-  const ringCircumference = 2 * Math.PI * ringR;
 
   return (
     <div className="ht-page">
@@ -242,49 +225,19 @@ export default function PomodoroPage() {
           })}
         </div>
 
-        {/* 精密 24 刻度表盘主卡片 */}
+        {/* 精密 60 刻度流光瓷盘表盘主卡片 */}
         <div className="ht-card py-7 px-4 flex flex-col items-center mb-4">
           <div className="relative w-56 h-56 mb-6">
-            <svg className="w-full h-full" viewBox="0 0 200 200">
-              {/* 外圈 24 刻度精密表圈 */}
-              {DIAL_TICKS.map((tick) => (
-                <line
-                  key={tick.i}
-                  x1={tick.x1}
-                  y1={tick.y1}
-                  x2={tick.x2}
-                  y2={tick.y2}
-                  stroke={tick.isMajor ? 'var(--border-2)' : 'var(--border)'}
-                  strokeWidth={tick.isMajor ? 1.8 : 1.2}
-                  strokeLinecap="round"
-                />
-              ))}
-              {/* 轨道底环 */}
-              <circle
-                cx="100"
-                cy="100"
-                r={ringR}
-                fill="none"
-                stroke="var(--surface-2)"
-                strokeWidth="7"
-              />
-              {/* 激活弧线 */}
-              <circle
-                cx="100"
-                cy="100"
-                r={ringR}
-                fill="none"
-                stroke={modeAccent}
-                strokeWidth="7"
-                strokeLinecap="round"
-                strokeDasharray={ringCircumference}
-                strokeDashoffset={isStopwatch ? ringCircumference * 0.72 : 0}
-                transform="rotate(-90 100 100)"
-              />
-            </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
+            <div className="ht-dial-core absolute inset-[20.5%] z-[1] rounded-full" aria-hidden="true" />
+            <PrecisionDial
+              progress={isStopwatch ? 0.28 : 1}
+              color={modeAccent}
+              animate={false}
+              className="relative z-[2] w-full h-full"
+            />
+            <div className="absolute inset-0 z-[3] flex flex-col items-center justify-center px-4 text-center">
               <span
-                className="text-[44px] font-bold tracking-tight ht-num leading-none"
+                className="ht-display text-[44px] font-bold tracking-tight ht-num leading-none"
                 style={{ color: 'var(--text)' }}
               >
                 {isStopwatch ? '00:00' : fmt(isBreak ? breakDuration : workDuration)}
