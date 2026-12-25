@@ -6,6 +6,7 @@ import { useApp } from '../context/AppContext';
 import { useI18n } from '../i18n';
 import { calcDays, formatCountdownDate, isTomorrow } from '../utils/countdown';
 import { solarToLunar, formatLunarDate } from '../utils/lunar';
+import { UiIcon } from '../components/AppIcon';
 import type { Countdown } from '../types';
 
 export default function CountdownsPage() {
@@ -14,10 +15,8 @@ export default function CountdownsPage() {
   const navigate = useNavigate();
   const [showPast, setShowPast] = useState(false);
 
-  // 跳过设置 → calcDays 参数
   const skipOf = (c: Countdown) => ({ holidays: c.skipHolidays, weekends: c.skipWeekends });
 
-  // 分类：进行中（未来+重复） vs 已过（仅不重复且已过期）
   const activeList: Countdown[] = [];
   const pastList: Countdown[] = [];
 
@@ -30,7 +29,6 @@ export default function CountdownsPage() {
     }
   }
 
-  // 各自排序
   const sortActive = (list: Countdown[]) => [...list].sort((a, b) => {
     if (a.pinned && !b.pinned) return -1;
     if (!a.pinned && b.pinned) return 1;
@@ -39,7 +37,6 @@ export default function CountdownsPage() {
     return da.days - db.days;
   });
 
-  // 最近过期的排前面（已过天数越少越靠前）
   const sortPast = (list: Countdown[]) => [...list].sort((a, b) => {
     const da = calcDays(a.targetDate, a.repeat, skipOf(a), a.calendarType, undefined, lang);
     const db = calcDays(b.targetDate, b.repeat, skipOf(b), b.calendarType, undefined, lang);
@@ -74,28 +71,43 @@ export default function CountdownsPage() {
     return (
       <button
         key={c.id}
+        type="button"
         onClick={() => navigate(`/countdowns/${c.id}`)}
         className={`relative rounded-2xl px-5 py-4 text-white text-left w-full transition-all active:scale-[0.99] ${
           isPast ? 'opacity-70' : ''
-        } ${c.pinned ? 'shadow-indigo-500/30' : ''}`}
+        }`}
         style={{
           background: c.image ? undefined : c.color,
           backgroundImage: c.image ? `url(${c.image})` : undefined,
           backgroundSize: 'cover',
           backgroundPosition: 'center',
-          borderColor: c.borderColor || 'transparent',
-          borderWidth: c.borderColor ? '4px' : '0',
+          borderColor: c.borderColor || 'rgba(255,255,255,0.12)',
+          borderWidth: c.borderColor ? '3px' : '1px',
           borderStyle: 'solid',
-          boxShadow: '0 8px 24px rgba(0,0,0,.12)',
+          boxShadow: '0 8px 24px rgba(0,0,0,.14)',
           textShadow: c.image ? '0 2px 8px rgba(0,0,0,.4)' : undefined,
         }}
       >
-        {c.pinned && <span className="absolute top-3 left-4 text-sm">📌</span>}
-        {tomorrow && c.remindEnabled && <span className="absolute top-3 right-4 text-sm">⚠️</span>}
+        {c.pinned && (
+          <span
+            className="absolute top-3 left-3.5 w-6 h-6 rounded-full flex items-center justify-center"
+            style={{ background: 'rgba(0,0,0,0.22)' }}
+          >
+            <UiIcon name="pin" size={13} />
+          </span>
+        )}
+        {tomorrow && c.remindEnabled && (
+          <span
+            className="absolute top-3 right-3.5 w-6 h-6 rounded-full flex items-center justify-center"
+            style={{ background: 'rgba(0,0,0,0.22)' }}
+          >
+            <UiIcon name="bell" size={13} />
+          </span>
+        )}
 
-        <div className="flex items-baseline justify-center gap-1 py-1">
-          <span className="text-5xl font-extrabold leading-none">{days}</span>
-          <span className="text-base font-medium opacity-85">
+        <div className="flex items-baseline justify-center gap-1.5 py-1.5">
+          <span className="text-5xl font-extrabold leading-none ht-num">{days}</span>
+          <span className="text-sm font-medium opacity-85">
             {skipActive
               ? t(days === 1 ? 'countdown.unitWorkday' : 'countdown.unitWorkdays')
               : t(days === 1 ? 'countdown.unitDay' : 'countdown.unitDays')}
@@ -104,7 +116,7 @@ export default function CountdownsPage() {
 
         <div className="flex items-end justify-between gap-2 mt-2">
           <p className="font-semibold text-sm truncate">{c.name}</p>
-          <p className="text-xs opacity-80 shrink-0">{showPast ? label : (isPast ? label : dateDisplay)}</p>
+          <p className="text-xs opacity-80 shrink-0 ht-num">{showPast ? label : (isPast ? label : dateDisplay)}</p>
         </div>
       </button>
     );
@@ -113,36 +125,45 @@ export default function CountdownsPage() {
   return (
     <div className="ht-page">
       <div className="ht-wrap">
-        {/* 头部 */}
         <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-4">
           <h1 className="ht-title flex-1 min-w-0">{t('countdowns.title')}</h1>
           <div className="flex gap-1.5 shrink-0">
             <button
+              type="button"
               onClick={() => setShowPast(false)}
-              className={`text-xs px-3 py-1.5 rounded-full font-medium ${
-                !showPast ? 'text-white' : ''
-              }`}
-              style={!showPast ? { background: '#6366f1' } : { background: 'var(--surface)', color: 'var(--muted)' }}
+              className="text-xs px-3 py-1.5 rounded-lg font-semibold transition-colors"
+              style={
+                !showPast
+                  ? { background: 'var(--accent)', color: 'var(--accent-fg)' }
+                  : { background: 'var(--surface)', color: 'var(--muted)', border: '1px solid var(--border)' }
+              }
             >
               {t('countdowns.tabActive', { count: activeSorted.length })}
             </button>
             <button
+              type="button"
               onClick={() => setShowPast(true)}
-              className={`text-xs px-3 py-1.5 rounded-full font-medium ${
-                showPast ? 'text-white' : ''
-              }`}
-              style={showPast ? { background: '#6366f1' } : { background: 'var(--surface)', color: 'var(--muted)' }}
+              className="text-xs px-3 py-1.5 rounded-lg font-semibold transition-colors"
+              style={
+                showPast
+                  ? { background: 'var(--accent)', color: 'var(--accent-fg)' }
+                  : { background: 'var(--surface)', color: 'var(--muted)', border: '1px solid var(--border)' }
+              }
             >
               {t('countdowns.tabPast', { count: pastSorted.length })}
             </button>
           </div>
         </div>
 
-        {/* 列表 */}
         {displayList.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 mt-24">
-            <span className="text-5xl opacity-60">{showPast ? '📭' : '📅'}</span>
-            <span className="text-sm" style={{ color: 'var(--text-2)' }}>
+          <div className="ht-card p-8 flex flex-col items-center gap-2.5 mt-12 text-center">
+            <div
+              className="w-12 h-12 rounded-2xl flex items-center justify-center"
+              style={{ background: 'var(--surface)', color: 'var(--muted)' }}
+            >
+              <UiIcon name={showPast ? 'archive' : 'countdowns'} size={22} />
+            </div>
+            <span className="text-sm font-medium" style={{ color: 'var(--text)' }}>
               {showPast ? t('countdowns.emptyPast') : t('countdowns.emptyActive')}
             </span>
             {!showPast && <span className="text-xs" style={{ color: 'var(--muted)' }}>{t('countdowns.emptyHint')}</span>}
@@ -153,15 +174,15 @@ export default function CountdownsPage() {
           </div>
         )}
 
-        {/* FAB */}
         {!showPast && (
           <button
+            type="button"
             onClick={() => navigate('/countdowns/new')}
-            className="fixed bottom-24 right-6 z-20 w-14 h-14 rounded-full text-white text-3xl flex items-center justify-center shadow-lg shadow-indigo-500/30 active:scale-95 transition-transform"
-            style={{ background: '#6366f1' }}
+            className="fixed bottom-24 right-6 z-20 w-13 h-13 rounded-2xl flex items-center justify-center shadow-lg active:scale-95 transition-transform"
+            style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
             aria-label={t('countdowns.newAria')}
           >
-            +
+            <UiIcon name="plus" size={24} strokeWidth={2.2} />
           </button>
         )}
       </div>

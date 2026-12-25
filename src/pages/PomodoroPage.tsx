@@ -5,8 +5,25 @@ import { useI18n } from '../i18n';
 import { today } from '../utils/date';
 import { unlockAudio } from '../utils/audio';
 import { showToast } from '../utils/toast';
+import { HabitIcon, UiIcon } from '../components/AppIcon';
 
 type Mode = 'work' | 'stopwatch' | 'break';
+
+// 24 刻度博朗/Linear 风格精密表盘刻度坐标
+const DIAL_TICKS = Array.from({ length: 24 }, (_, i) => {
+  const angle = (i * 15 - 90) * (Math.PI / 180);
+  const isMajor = i % 6 === 0;
+  const rOuter = 96;
+  const rInner = isMajor ? 89 : 92;
+  return {
+    i,
+    isMajor,
+    x1: 100 + rInner * Math.cos(angle),
+    y1: 100 + rInner * Math.sin(angle),
+    x2: 100 + rOuter * Math.cos(angle),
+    y2: 100 + rOuter * Math.sin(angle),
+  };
+});
 
 export default function PomodoroPage() {
   const navigate = useNavigate();
@@ -122,7 +139,7 @@ export default function PomodoroPage() {
         id: 'free-focus',
         name: mode === 'break' ? t('pomo.defaultBreakName') : t('pomo.defaultWorkName'),
         emoji: mode === 'break' ? '☕' : '🍅',
-        color: mode === 'break' ? '#10b981' : '#6366f1',
+        color: mode === 'break' ? '#10b981' : '#ff4f1f',
         frequency: { type: 'daily' },
         createdAt: new Date().toISOString(),
         archived: false,
@@ -139,13 +156,15 @@ export default function PomodoroPage() {
   const fmt = (minutes: number) => `${String(minutes).padStart(2, '0')}:00`;
   const isBreak = mode === 'break';
   const isStopwatch = mode === 'stopwatch';
-  const ringStroke = isBreak ? '#10b981' : isStopwatch ? '#f59e0b' : 'var(--accent)';
-  const ringTrack = isBreak ? 'var(--break-grad-2)' : 'var(--work-grad-2)';
+  const modeAccent = isBreak ? 'var(--green)' : isStopwatch ? 'var(--orange)' : 'var(--accent)';
+  const modeFg = isBreak || isStopwatch ? '#ffffff' : 'var(--accent-fg)';
+  const ringR = 80;
+  const ringCircumference = 2 * Math.PI * ringR;
 
   return (
     <div className="ht-page">
       <div className="ht-wrap">
-        <div className="flex items-center justify-between mb-3 gap-2">
+        <div className="flex items-center justify-between mb-3.5 gap-2">
           <div className="min-w-0">
             <h1 className="ht-title">{t('pomo.title')}</h1>
             <p className="ht-sub mt-0.5">{t('pomo.subtitle')}</p>
@@ -153,9 +172,10 @@ export default function PomodoroPage() {
           <button
             type="button"
             onClick={() => navigate('/settings')}
-            className="ht-btn !px-2.5 !py-1.5 !text-[11px] shrink-0"
+            className="ht-btn !px-2.5 !py-1.5 !text-[11px] shrink-0 inline-flex items-center gap-1"
           >
-            {state.settings?.keepScreenOn ? t('pomo.keepScreenBadge') : t('pomo.settingsBtn')}
+            <UiIcon name="settings" size={13} />
+            <span>{state.settings?.keepScreenOn ? t('pomo.keepScreenBadge') : t('pomo.settingsBtn')}</span>
           </button>
         </div>
 
@@ -167,9 +187,14 @@ export default function PomodoroPage() {
             style={{ background: 'var(--accent-soft)', borderColor: 'var(--accent-border)' }}
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="text-xl shrink-0">{activePomo.habitEmoji}</span>
+              <span
+                className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+              >
+                <HabitIcon emoji={activePomo.habitEmoji} size={18} />
+              </span>
               <div className="min-w-0">
-                <div className="text-xs font-bold truncate" style={{ color: 'var(--text)' }}>
+                <div className="text-xs font-semibold truncate" style={{ color: 'var(--text)' }}>
                   {activePomo.habitName}
                   {activePomo.pausedAt
                     ? t('pomo.statusPaused')
@@ -179,84 +204,99 @@ export default function PomodoroPage() {
                         ? t('pomo.statusBreak')
                         : t('pomo.statusWork')}
                 </div>
-                <div className="text-[11px] tabular-nums" style={{ color: 'var(--accent)' }}>
+                <div className="text-xs font-semibold ht-num mt-0.5" style={{ color: 'var(--accent)' }}>
                   {activeTimerText}
                 </div>
               </div>
             </div>
-            <span className="text-xs font-semibold shrink-0" style={{ color: 'var(--accent)' }}>
+            <span className="text-xs font-semibold shrink-0 inline-flex items-center gap-0.5" style={{ color: 'var(--accent)' }}>
               {t('goalDetail.returnTimer')}
+              <UiIcon name="chevron-right" size={14} />
             </span>
           </button>
         )}
 
-        <div className="ht-card p-1.5 grid grid-cols-3 gap-1.5 mb-5">
-          <button
-            type="button"
-            onClick={() => setMode('work')}
-            className={`py-2 rounded-xl text-xs font-semibold transition-all ${
-              mode === 'work'
-                ? 'bg-[var(--accent)] text-white shadow-sm'
-                : 'text-[var(--text-2)] hover:bg-[var(--surface)]'
-            }`}
-          >
-            {t('pomo.tabWork')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('stopwatch')}
-            className={`py-2 rounded-xl text-xs font-semibold transition-all ${
-              isStopwatch
-                ? 'bg-amber-500 text-white shadow-sm'
-                : 'text-[var(--text-2)] hover:bg-[var(--surface)]'
-            }`}
-          >
-            {t('pomo.tabStopwatch')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('break')}
-            className={`py-2 rounded-xl text-xs font-semibold transition-all ${
-              isBreak
-                ? 'bg-emerald-500 text-white shadow-sm'
-                : 'text-[var(--text-2)] hover:bg-[var(--surface)]'
-            }`}
-          >
-            {t('pomo.tabBreak')}
-          </button>
+        {/* 三模式分段控制器 */}
+        <div className="ht-card p-1.5 grid grid-cols-3 gap-1.5 mb-4">
+          {([
+            { id: 'work', label: t('pomo.tabWork'), color: 'var(--accent)', fg: 'var(--accent-fg)' },
+            { id: 'stopwatch', label: t('pomo.tabStopwatch'), color: 'var(--orange)', fg: '#ffffff' },
+            { id: 'break', label: t('pomo.tabBreak'), color: 'var(--green)', fg: '#ffffff' },
+          ] as const).map((tab) => {
+            const active = mode === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setMode(tab.id)}
+                className="py-2 rounded-xl text-xs font-semibold transition-all"
+                style={
+                  active
+                    ? { background: tab.color, color: tab.fg }
+                    : { color: 'var(--text-2)', background: 'transparent' }
+                }
+              >
+                {tab.label}
+              </button>
+            );
+          })}
         </div>
 
-        <div className="ht-card py-8 px-4 flex flex-col items-center mb-4">
-          <div className="relative w-52 h-52 mb-6">
-            <svg className="w-full h-full -rotate-90" viewBox="0 0 200 200">
+        {/* 精密 24 刻度表盘主卡片 */}
+        <div className="ht-card py-7 px-4 flex flex-col items-center mb-4">
+          <div className="relative w-56 h-56 mb-6">
+            <svg className="w-full h-full" viewBox="0 0 200 200">
+              {/* 外圈 24 刻度精密表圈 */}
+              {DIAL_TICKS.map((tick) => (
+                <line
+                  key={tick.i}
+                  x1={tick.x1}
+                  y1={tick.y1}
+                  x2={tick.x2}
+                  y2={tick.y2}
+                  stroke={tick.isMajor ? 'var(--border-2)' : 'var(--border)'}
+                  strokeWidth={tick.isMajor ? 1.8 : 1.2}
+                  strokeLinecap="round"
+                />
+              ))}
+              {/* 轨道底环 */}
               <circle
                 cx="100"
                 cy="100"
-                r="88"
+                r={ringR}
                 fill="none"
-                stroke={ringTrack}
-                strokeWidth="12"
+                stroke="var(--surface-2)"
+                strokeWidth="7"
               />
+              {/* 激活弧线 */}
               <circle
                 cx="100"
                 cy="100"
-                r="88"
+                r={ringR}
                 fill="none"
-                stroke={ringStroke}
-                strokeWidth="12"
+                stroke={modeAccent}
+                strokeWidth="7"
                 strokeLinecap="round"
-                strokeDasharray={2 * Math.PI * 88}
-                strokeDashoffset={isStopwatch ? 2 * Math.PI * 88 * 0.75 : 0}
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={isStopwatch ? ringCircumference * 0.72 : 0}
+                transform="rotate(-90 100 100)"
               />
             </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center px-3 text-center">
+            <div className="absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
               <span
-                className="text-5xl font-mono font-bold tracking-tight"
-                style={{ color: ringStroke }}
+                className="text-[44px] font-bold tracking-tight ht-num leading-none"
+                style={{ color: 'var(--text)' }}
               >
                 {isStopwatch ? '00:00' : fmt(isBreak ? breakDuration : workDuration)}
               </span>
-              <span className="text-xs mt-1.5" style={{ color: 'var(--muted)' }}>
+              <span
+                className="text-[11px] font-medium mt-2 px-2.5 py-0.5 rounded-full"
+                style={{
+                  background: 'var(--surface)',
+                  color: modeAccent,
+                  border: '1px solid var(--border)',
+                }}
+              >
                 {isStopwatch ? t('pomo.ringStopwatchHint') : isBreak ? t('pomo.ringBreakHint') : t('pomo.ringWorkHint')}
               </span>
             </div>
@@ -278,15 +318,11 @@ export default function PomodoroPage() {
           <button
             type="button"
             onClick={handleStart}
-            className={`px-10 py-3 rounded-2xl font-semibold text-white shadow-md transition-all ${
-              isBreak
-                ? 'bg-emerald-500 hover:bg-emerald-600'
-                : isStopwatch
-                  ? 'bg-amber-500 hover:bg-amber-600'
-                  : 'bg-[var(--accent)] hover:opacity-95'
-            }`}
+            className="px-10 py-3 rounded-xl font-semibold text-sm transition-all inline-flex items-center gap-2"
+            style={{ background: modeAccent, color: modeFg }}
           >
-            {isStopwatch ? t('pomo.startStopwatch') : isBreak ? t('pomo.startBreak') : t('pomo.startWork')}
+            <UiIcon name={isStopwatch ? 'stopwatch' : 'focus'} size={16} />
+            <span>{isStopwatch ? t('pomo.startStopwatch') : isBreak ? t('pomo.startBreak') : t('pomo.startWork')}</span>
           </button>
         </div>
 
@@ -295,7 +331,7 @@ export default function PomodoroPage() {
             <h3 className="text-xs font-semibold mb-3" style={{ color: 'var(--text-2)' }}>{t('pomo.durationTitle')}</h3>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-xs mb-1.5 block" style={{ color: 'var(--muted)' }}>{t('pomo.workDuration')}</label>
+                <label className="text-[11px] mb-1.5 block" style={{ color: 'var(--muted)' }}>{t('pomo.workDuration')}</label>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
@@ -317,7 +353,7 @@ export default function PomodoroPage() {
                       }
                     }}
                     onBlur={commitWork}
-                    className="ht-input !w-14 !text-center !py-1.5 !px-1"
+                    className="ht-input !w-14 !text-center !py-1.5 !px-1 ht-num"
                   />
                   <button
                     type="button"
@@ -329,7 +365,7 @@ export default function PomodoroPage() {
                 </div>
               </div>
               <div>
-                <label className="text-xs mb-1.5 block" style={{ color: 'var(--muted)' }}>{t('pomo.breakDuration')}</label>
+                <label className="text-[11px] mb-1.5 block" style={{ color: 'var(--muted)' }}>{t('pomo.breakDuration')}</label>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
@@ -351,7 +387,7 @@ export default function PomodoroPage() {
                       }
                     }}
                     onBlur={commitBreak}
-                    className="ht-input !w-14 !text-center !py-1.5 !px-1"
+                    className="ht-input !w-14 !text-center !py-1.5 !px-1 ht-num"
                   />
                   <button
                     type="button"
@@ -367,9 +403,9 @@ export default function PomodoroPage() {
         )}
 
         <div className="ht-card p-4">
-          <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center justify-between mb-2.5">
             <h3 className="text-xs font-semibold" style={{ color: 'var(--text-2)' }}>{t('pomo.todayRecordsTitle')}</h3>
-            <span className="text-xs font-bold tabular-nums" style={{ color: 'var(--accent)' }}>
+            <span className="text-xs font-bold ht-num" style={{ color: 'var(--accent)' }}>
               {t('pomo.todayTotal', { minutes: todayTotalMinutes })}
             </span>
           </div>
@@ -386,13 +422,16 @@ export default function PomodoroPage() {
                 return (
                   <div
                     key={r.id}
-                    className="flex items-center justify-between text-xs px-2.5 py-2 rounded-lg"
-                    style={{ background: 'var(--surface)' }}
+                    className="flex items-center justify-between text-xs px-3 py-2 rounded-xl border"
+                    style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
                   >
-                    <span className="truncate" style={{ color: 'var(--text)' }}>
-                      {r.mode === 'stopwatch' ? '⏱️' : '🍅'} {label}
+                    <span className="inline-flex items-center gap-2 truncate" style={{ color: 'var(--text)' }}>
+                      <span style={{ color: r.mode === 'stopwatch' ? 'var(--orange)' : 'var(--accent)' }}>
+                        <UiIcon name={r.mode === 'stopwatch' ? 'stopwatch' : 'focus'} size={14} />
+                      </span>
+                      <span className="truncate">{label}</span>
                     </span>
-                    <span className="font-semibold tabular-nums shrink-0 ml-2" style={{ color: 'var(--text-2)' }}>
+                    <span className="font-semibold ht-num shrink-0 ml-2" style={{ color: 'var(--text-2)' }}>
                       {t('pomo.recordMins', { minutes: r.minutes })}
                     </span>
                   </div>

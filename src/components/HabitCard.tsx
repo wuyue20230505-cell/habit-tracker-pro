@@ -7,7 +7,7 @@ import { useStreak } from '../hooks/useStreak';
 import { getWeekRange, shiftDate, today } from '../utils/date';
 import { vibrateIfEnabled } from '../utils/feedback';
 import { showToast } from '../utils/toast';
-import { HabitIcon, UiIcon } from './AppIcon';
+import { HabitIcon, UiIcon, getHabitIconTint } from './AppIcon';
 import type { Habit } from '../types';
 
 interface Props {
@@ -44,7 +44,6 @@ export default function HabitCard({ habit, selectedDate }: Props) {
   const [editingNote, setEditingNote] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
 
-  // 本习惯进行中的番茄钟 → 卡片下显示与专注页一致的进度条
   const activePomo = state.activePomodoro?.habitId === habit.id ? state.activePomodoro : null;
   const [now, setNow] = useState(Date.now());
   const isPomoTicking = Boolean(activePomo && !activePomo.pausedAt);
@@ -68,7 +67,6 @@ export default function HabitCard({ habit, selectedDate }: Props) {
     return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
   };
 
-  // 连续天数按「当天是否打满或请假」判断；不能用周期达成状态（周目标可能前几天就完成了）
   const { current } = useStreak(
     state.checkins,
     habit.id,
@@ -76,7 +74,6 @@ export default function HabitCard({ habit, selectedDate }: Props) {
     habit,
   );
 
-  // 最近 14 天迷你热力点（融合 HabitKit 像素成就感）
   const miniHeat = useMemo(() => {
     const counts = new Map<string, number>();
     const skippedDays = new Set<string>();
@@ -94,7 +91,6 @@ export default function HabitCard({ habit, selectedDate }: Props) {
     });
   }, [state.checkins, habit.id, date, goal]);
 
-  // 计算周期进度（每周/每月已完成多少天）
   const periodProgress = useMemo(() => {
     if (habit.frequency.type === 'daily' || habit.frequency.type === 'weekdays') return null;
 
@@ -187,6 +183,7 @@ export default function HabitCard({ habit, selectedDate }: Props) {
   const qtyLabel = habit.unit
     ? `${count * per}/${goal * per}${isEn ? ' ' : ''}${habit.unit}`
     : `${count}/${goal}`;
+  const iconTint = getHabitIconTint(habit.emoji);
 
   return (
     <div
@@ -212,29 +209,32 @@ export default function HabitCard({ habit, selectedDate }: Props) {
       }}
     >
       <div className="flex items-center gap-3">
-        {/* 左侧矢量徽章 */}
+        {/* 左侧宝石色双色矢量徽章 */}
         <div
           className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 overflow-hidden transition-colors"
-          style={{
-            background: skipped
-              ? 'rgba(234, 88, 12, 0.14)'
-              : todayDone
-                ? 'var(--accent)'
-                : 'var(--surface)',
-            color: skipped
-              ? 'var(--orange)'
-              : todayDone
-                ? 'var(--accent-fg)'
-                : 'var(--text)',
-            border: todayDone ? 'none' : '1px solid var(--border)',
-          }}
+          style={
+            skipped
+              ? {
+                  background: 'rgba(234, 88, 12, 0.14)',
+                  color: 'var(--orange)',
+                  border: '1px solid rgba(234, 88, 12, 0.28)',
+                }
+              : habit.iconImage
+                ? {
+                    background: 'var(--surface)',
+                    border: '1px solid var(--border)',
+                  }
+                : {
+                    background: `color-mix(in srgb, ${iconTint} 12%, var(--surface))`,
+                    color: iconTint,
+                    border: `1px solid color-mix(in srgb, ${iconTint} 26%, transparent)`,
+                  }
+          }
         >
           {skipped ? (
             <UiIcon name="shield" size={18} />
-          ) : todayDone ? (
-            <UiIcon name="check" size={19} strokeWidth={2.4} />
           ) : (
-            <HabitIcon emoji={habit.emoji} iconImage={habit.iconImage} size={19} />
+            <HabitIcon emoji={habit.emoji} iconImage={habit.iconImage} size={20} />
           )}
         </div>
 
@@ -242,7 +242,7 @@ export default function HabitCard({ habit, selectedDate }: Props) {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5">
             <h3
-              className={`font-semibold text-[14px] truncate ${todayDone ? 'opacity-80' : ''}`}
+              className={`font-semibold text-[14px] truncate ${todayDone ? 'opacity-75' : ''}`}
               style={{ color: 'var(--text)' }}
             >
               {habit.name}
@@ -300,29 +300,81 @@ export default function HabitCard({ habit, selectedDate }: Props) {
           </div>
         </div>
 
-        {/* 右侧极简操作：轻触更多菜单 */}
+        {/* 右侧：实体圆形打卡按钮 + 更多菜单 */}
         {!isFuture && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setShowActions((v) => !v);
-            }}
-            className="ht-icon-btn shrink-0"
-            style={
-              showActions
-                ? { background: 'var(--surface)', color: 'var(--text)', borderColor: 'var(--border)' }
-                : undefined
-            }
-            title={t('habitCard.detailTitle')}
-            aria-label={t('habitCard.detailAria', { name: habit.name })}
-          >
-            <UiIcon name="more" size={17} />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (todayDone) {
+                  handleUndo(e);
+                } else {
+                  handleCheckin();
+                }
+              }}
+              className="w-8 h-8 rounded-full flex items-center justify-center transition-all"
+              style={
+                skipped
+                  ? {
+                      background: 'rgba(234, 88, 12, 0.14)',
+                      color: 'var(--orange)',
+                      border: '1.5px solid rgba(234, 88, 12, 0.45)',
+                    }
+                  : todayDone
+                    ? {
+                        background: 'var(--accent)',
+                        color: 'var(--accent-fg)',
+                        border: '1.5px solid var(--accent)',
+                      }
+                    : checked
+                      ? {
+                          background: 'var(--accent-soft)',
+                          color: 'var(--accent)',
+                          border: '1.5px solid var(--accent)',
+                        }
+                      : {
+                          background: 'transparent',
+                          color: 'var(--muted-2)',
+                          border: '1.5px solid var(--border-2)',
+                        }
+              }
+              aria-label={habit.name}
+            >
+              {skipped ? (
+                <UiIcon name="shield" size={14} />
+              ) : todayDone ? (
+                <UiIcon name="check" size={15} strokeWidth={2.5} />
+              ) : checked && goal > 1 ? (
+                <span className="text-[10px] font-bold ht-num">{count}</span>
+              ) : habit.usePomodoro ? (
+                <UiIcon name="focus" size={14} />
+              ) : (
+                <UiIcon name="check" size={14} strokeWidth={2} className="opacity-35" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowActions((v) => !v);
+              }}
+              className="ht-icon-btn shrink-0"
+              style={
+                showActions
+                  ? { background: 'var(--surface)', color: 'var(--text)', borderColor: 'var(--border)' }
+                  : undefined
+              }
+              title={t('habitCard.detailTitle')}
+              aria-label={t('habitCard.detailAria', { name: habit.name })}
+            >
+              <UiIcon name="more" size={17} />
+            </button>
+          </div>
         )}
       </div>
 
-      {/* 折叠式次级快捷操作条（默认隐藏，点 ··· 展开） */}
+      {/* 折叠式次级快捷操作条 */}
       {!isFuture && showActions && (
         <div
           className="flex flex-wrap items-center justify-end gap-1.5 mt-3 pt-2.5 border-t"
@@ -381,7 +433,7 @@ export default function HabitCard({ habit, selectedDate }: Props) {
         </div>
       )}
 
-      {/* 已有笔记预览（点按直接编辑） */}
+      {/* 已有笔记预览 */}
       {note && !editingNote && (
         <div
           onClick={handleOpenNote}

@@ -108,6 +108,7 @@ export default function TodayPage() {
 
   const isToday = selectedDate === currentToday;
   const completedCount = scheduledHabits.filter((h) => isCheckedIn(h.id, selectedDate)).length;
+  const completionPct = scheduledHabits.length > 0 ? Math.round((completedCount / scheduledHabits.length) * 100) : 0;
 
   const { doneByDay, skippedSet } = useMemo(() => {
     const map = new Map<string, number>();
@@ -129,7 +130,6 @@ export default function TodayPage() {
     return { doneByDay: map, skippedSet: skipped };
   }, [state.checkins, activeHabits]);
 
-  // 7 天横向周历条（始终不越过今日）
   const weekStrip = useMemo(() => {
     const anchorEnd = selectedDate > shiftDate(currentToday, -6) ? currentToday : shiftDate(selectedDate, 3) > currentToday ? currentToday : shiftDate(selectedDate, 3);
     const shortDays = lang === 'en' ? ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'] : ['日', '一', '二', '三', '四', '五', '六'];
@@ -192,7 +192,7 @@ export default function TodayPage() {
   return (
     <div className="ht-page">
       <div className="ht-wrap">
-        {/* 顶部标题区：日期 + 完成进度 + 极简图标工具 */}
+        {/* 顶部标题区：日期 + 极简图标工具 */}
         <div className="flex items-start justify-between gap-2 mb-3">
           <div className="min-w-0">
             <h1 className="ht-title !text-xl truncate">{formatDate(selectedDate, lang)}</h1>
@@ -301,7 +301,33 @@ export default function TodayPage() {
           </button>
         </div>
 
-        {/* 仅在专注进行中展示实时专注状态条，避免与顶栏入口重复 */}
+        {/* 今日完成率紧凑进度条锚点 */}
+        {scheduledHabits.length > 0 && (
+          <div className="ht-card px-3.5 py-2.5 mb-3">
+            <div className="flex items-center justify-between text-[11px] mb-1.5">
+              <span className="font-medium ht-num" style={{ color: 'var(--text-2)' }}>
+                {completedCount}/{scheduledHabits.length}
+              </span>
+              <span
+                className="font-bold ht-num"
+                style={{ color: completionPct === 100 ? 'var(--accent)' : 'var(--text)' }}
+              >
+                {completionPct}%
+              </span>
+            </div>
+            <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--surface-2)' }}>
+              <div
+                className="h-full rounded-full transition-all duration-300"
+                style={{
+                  width: `${completionPct}%`,
+                  background: 'var(--accent)',
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* 仅在专注进行中展示实时专注状态条 */}
         {activePomo && (
           <button
             type="button"
@@ -321,7 +347,7 @@ export default function TodayPage() {
           </button>
         )}
 
-        {/* 月历热力图（100% 走语义 --heat 变量） */}
+        {/* 月历热力图 */}
         {showCal && (
           <div className="ht-card p-4 mb-3">
             <div className="flex items-center justify-between mb-2.5">
